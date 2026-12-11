@@ -65,7 +65,7 @@ struct TrashPage: View {
         } message: {
             Text(
                 "Everything in the Trash is deleted and cannot be put back, including apps. "
-                    + "Plug-in bundles and items that are in use are left alone."
+                    + "Items that are in use are left alone."
             )
         }
     }

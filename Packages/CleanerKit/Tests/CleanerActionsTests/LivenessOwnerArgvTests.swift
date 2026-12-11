@@ -142,8 +142,8 @@ struct LivenessOwnerArgvTests {
 
         // The process is `sh`; only its arguments give the tool away.
         #expect(await eventually { await provider.state(of: .processName(tool), for: item) == .running })
-        let negative = await provider.state(of: .processName(tool + "x"), for: item)
-        #expect(negative == .notRunning, "state \(negative)")
+        // Another test's process can be unreadable for a moment, which answers unknown (kept, safe).
+        #expect(await eventually { await provider.state(of: .processName(tool + "x"), for: item) == .notRunning })
     }
 
     @Test func running_theToolIsNotRunningOnceTheScriptEnds() async throws {

@@ -18,6 +18,8 @@ final class CategoryModel {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var lastFinished: ContinuousClock.Instant?
+    /// Set when the measurement that is running began before the change that made sizes stale.
+    @ObservationIgnored private var staleSinceStart = false
 
     /// True when sizes are on screen but something changed since they were measured: a clean, Empty
     /// Trash, or new Full Disk Access.
@@ -29,6 +31,7 @@ final class CategoryModel {
     /// `start(force: false)` measures again instead of waiting out the ten minutes.
     func markStale() {
         lastFinished = nil
+        if isMeasuring { staleSinceStart = true }
     }
 
     /// Starts a measurement unless one is running or the last one is under ten minutes old.
@@ -44,6 +47,7 @@ final class CategoryModel {
             return
         }
         isMeasuring = true
+        staleSinceStart = false
         let home = FileManager.default.homeDirectoryForCurrentUser
         task = Task { [weak self] in
             let result = await CategoryScanner.measure(home: home)
@@ -61,6 +65,7 @@ final class CategoryModel {
         task = nil
         guard !cancelled else { return }
         totals = result
-        lastFinished = .now
+        // A measurement that began before a clean shows its sizes but stays out of date.
+        lastFinished = staleSinceStart ? nil : .now
     }
 }

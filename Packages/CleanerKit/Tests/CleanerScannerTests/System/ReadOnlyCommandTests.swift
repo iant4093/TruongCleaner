@@ -127,14 +127,22 @@ struct ReadOnlyCommandTests {
     }
 
     @Test func aCancelledCommandThatIgnoresTerminateIsStillKilled() async throws {
+        let tree = try FixtureTree()
+        defer { tree.remove() }
+        // The script writes this file once TERM is ignored, so the cancel never lands before that.
+        let ready = tree.url(for: "ready").path(percentEncoded: false)
         let clock = ContinuousClock()
-        let started = clock.now
         let task = Task {
             await SupervisedProcess.run(
-                "/usr/bin/perl", ["-e", "$SIG{TERM} = 'IGNORE'; sleep 30"], environment: ["PATH": "/usr/bin:/bin"],
+                "/usr/bin/perl", ["-e", "$SIG{TERM} = 'IGNORE'; open(my $f, '>', $ARGV[0]); close($f); sleep 30", ready],
+                environment: ["PATH": "/usr/bin:/bin"],
                 timeout: .seconds(30), terminateGrace: .milliseconds(300), mergeOutput: false, stopOnCancel: true)
         }
-        try await Task.sleep(for: .milliseconds(400))
+        let deadline = clock.now.advanced(by: .seconds(10))
+        while !FileManager.default.fileExists(atPath: ready), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let started = clock.now
         task.cancel()
         let outcome = await task.value
 

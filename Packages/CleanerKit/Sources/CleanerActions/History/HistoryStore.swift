@@ -23,7 +23,7 @@ public enum HistoryError: Error, Sendable, Equatable {
 /// on read and never glued to the next line.
 ///
 /// The file is kept small: when it is over `compactionLimit` bytes, `begin` first rewrites it with
-/// only the newest cleans (see ``compact(_:)``).
+/// only the newest cleans (see ``compact(_:isInTrash:)``).
 public actor HistoryStore {
     /// The most cleans a compaction keeps, each with all its lines.
     static let keptCleans = 100
@@ -206,7 +206,7 @@ public actor HistoryStore {
 
     // MARK: Compaction
 
-    /// Rewrites the file with only what ``compact(_:)`` keeps, when it is over the compaction limit.
+    /// Rewrites the file with only what ``compact(_:isInTrash:)`` keeps, when it is over the compaction limit.
     /// The new file replaces the old one in one rename, with the same 0600 permissions. Any failure
     /// leaves the old file untouched.
     private func compactIfLarge() {
@@ -247,9 +247,13 @@ public actor HistoryStore {
 
     /// The raw lines a compaction keeps, in file order: every line of the newest cleans (at most
     /// ``keptCleans``, and no more than ``keptCleanBytes`` of them unless it is the newest clean),
-    /// the newest ``keptCommands`` command lines and the last `freeBegin` line. Lines of a clean
-    /// without a `begin` line are dropped.
-    static func compact(_ lines: [(line: HistoryLine, raw: Data)]) -> [Data] {
+    /// the newest ``keptCommands`` command lines and the last `freeBegin` line. A clean with an item
+    /// that `isInTrash` still finds in the Trash is kept too, so Put Back and Free Space Now keep
+    /// working for it. Lines of a clean without a `begin` line are dropped.
+    static func compact(
+        _ lines: [(line: HistoryLine, raw: Data)],
+        isInTrash: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+    ) -> [Data] {
         let cleanKinds: Set<String> = [
             HistoryLine.Kind.begin, HistoryLine.Kind.item, HistoryLine.Kind.finish,
             HistoryLine.Kind.undone, HistoryLine.Kind.freed,
@@ -258,11 +262,13 @@ public actor HistoryStore {
         var bytes: [UUID: Int] = [:]
         var commandIndexes: [Int] = []
         var lastFreeBegin: Int?
+        var moved: [UUID: [URL]] = [:]
         for (index, entry) in lines.enumerated() {
             let type = entry.line.type
             if cleanKinds.contains(type) {
                 if type == HistoryLine.Kind.begin, bytes[entry.line.cleanID] == nil { order.append(entry.line.cleanID) }
                 bytes[entry.line.cleanID, default: 0] += entry.raw.count + 1
+                if case .moved(let place)? = entry.line.item?.outcome { moved[entry.line.cleanID, default: []].append(place) }
             } else if type == HistoryLine.Kind.command {
                 commandIndexes.append(index)
             } else if type == HistoryLine.Kind.freeBegin {
@@ -277,6 +283,9 @@ public actor HistoryStore {
             else { break }
             keptCleans.insert(id)
             total += size
+        }
+        for id in order where !keptCleans.contains(id) && (moved[id] ?? []).contains(where: isInTrash) {
+            keptCleans.insert(id)
         }
         let keptCommands = Set(commandIndexes.suffix(Self.keptCommands))
         return lines.enumerated().compactMap { index, entry in

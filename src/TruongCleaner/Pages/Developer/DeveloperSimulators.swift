@@ -64,11 +64,13 @@ nonisolated enum SimulatorLoader {
     /// Why the lists could not be read, in plain words.
     enum Failure: Error, Sendable {
         case xcodeMissing
+        case noSimulators
         case unreadable
 
         var message: String {
             switch self {
             case .xcodeMissing: "Xcode is not installed, so there are no simulators."
+            case .noSimulators: "No simulators are installed."
             case .unreadable: "The simulator list could not be read."
             }
         }
@@ -85,7 +87,7 @@ nonisolated enum SimulatorLoader {
             home.appending(path: "Library/Developer/CoreSimulator", directoryHint: .isDirectory).path,
         ]
         guard folders.contains(where: { FileManager.default.fileExists(atPath: $0) }) else {
-            return .failure(.xcodeMissing)
+            return .failure(.noSimulators)
         }
         async let devices = Simulators.devices()
         async let runtimes = Simulators.runtimes()

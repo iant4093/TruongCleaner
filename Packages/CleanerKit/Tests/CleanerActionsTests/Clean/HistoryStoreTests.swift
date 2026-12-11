@@ -177,6 +177,32 @@ struct HistoryStoreTests {
         #expect(kept.filter { $0.type == HistoryLine.Kind.freeBegin }.map(\.cleanID) == [lastFreeBegin])
     }
 
+    @Test func compact_keepsAnOldCleanWhoseItemIsStillInTheTrash() throws {
+        let encoder = JSONEncoder()
+        var lines: [(line: HistoryLine, raw: Data)] = []
+        func add(_ line: HistoryLine) throws {
+            lines.append((line: line, raw: try encoder.encode(line)))
+        }
+        let inTrash = URL(filePath: "/fixture/.Trash/kept")
+        let oldID = UUID()
+        try add(HistoryLine(type: HistoryLine.Kind.begin, cleanID: oldID, at: Date()))
+        let report = ItemReport(
+            findingID: UUID(), ruleID: "test", originalPath: URL(filePath: "/fixture/a"), fsid: 1, fileID: 2,
+            estimatedBytes: 1, privateBytes: 1, outcome: .moved(to: inTrash))
+        try add(HistoryLine(type: HistoryLine.Kind.item, cleanID: oldID, at: Date(), item: report))
+        for _ in 0..<(HistoryStore.keptCleans + 1) {
+            try add(HistoryLine(type: HistoryLine.Kind.begin, cleanID: UUID(), at: Date()))
+        }
+
+        let decoder = JSONDecoder()
+        let kept = try HistoryStore.compact(lines, isInTrash: { $0 == inTrash })
+            .map { try decoder.decode(HistoryLine.self, from: $0) }
+        #expect(kept.contains { $0.cleanID == oldID && $0.type == HistoryLine.Kind.item })
+        let dropped = try HistoryStore.compact(lines, isInTrash: { _ in false })
+            .map { try decoder.decode(HistoryLine.self, from: $0) }
+        #expect(!dropped.contains { $0.cleanID == oldID })
+    }
+
     @Test func store_beginCompactsALargeFileAndKeepsItPrivate() async throws {
         let tree = try FixtureTree()
         defer { tree.remove() }

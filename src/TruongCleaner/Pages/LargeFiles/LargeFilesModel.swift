@@ -159,10 +159,11 @@ final class LargeFilesModel {
 
     // MARK: Folders
 
-    /// Adds folders that are not in the list yet. A chosen "Macintosh HD" (`/`) is added as the Data volume.
+    /// Adds folders that are not in the list yet. A chosen "Macintosh HD" (`/`) stays `/` in the list and is
+    /// searched as the Data volume (see ``searchRoot(for:)``).
     func addFolders(_ urls: [URL]) {
-        var known = Set(folders.map(\.standardizedFileURL.path))
-        for url in urls.map(Self.searchRoot(for:)) where known.insert(url.standardizedFileURL.path).inserted {
+        var known = Set(folders.map { Self.searchRoot(for: $0).standardizedFileURL.path })
+        for url in urls where known.insert(Self.searchRoot(for: url).standardizedFileURL.path).inserted {
             folders.append(url)
         }
     }
