@@ -115,8 +115,9 @@ To check that a download was built by this repository's CI, run
 `gh attestation verify TruongCleaner.zip --repo iant4093/TruongCleaner`.
 
 **In-app updates** (Settings > General) install only releases that carry
-`SHA256SUMS.sig`, an Ed25519 signature made with a key kept off GitHub. A new
-build shows "Not signed yet" until it is signed.
+`SHA256SUMS.sig`, an Ed25519 signature that CI makes with the key in the
+`UPDATE_SIGNING_KEY` repository secret. The app checks it against the public key
+built into it, then checks the download against `SHA256SUMS`.
 
 ## Tech stack
 
@@ -166,7 +167,10 @@ Pull requests and pushes to `main` run:
 
 After all gates pass, pushes to `main` publish a GitHub Release with
 `TruongCleaner.dmg`, `TruongCleaner.zip`, `install.sh`, `TruongCleaner.dSYM.zip`
-and `SHA256SUMS`, with build provenance attestations. Pull requests never publish.
+and `SHA256SUMS`, with build provenance attestations, plus `SHA256SUMS.sig` for
+in-app updates. Pull requests never publish. The signing key is the
+`UPDATE_SIGNING_KEY` repository secret, stored once from the release owner's Mac
+with `swift scripts/release-key.swift setup-ci`.
 GitHub Actions are pinned to commit SHAs and checked weekly by Dependabot.
 
 ## How it was built

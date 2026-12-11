@@ -172,6 +172,48 @@ jobs:
         with:
           name: release-meta
           path: meta
+      # Only the file that lists the public keys the app trusts; no repository script runs here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: source
+          persist-credentials: false
+          sparse-checkout: Packages/CleanerKit/Sources/CleanerActions/Update/UpdateTrust.swift
+          sparse-checkout-cone-mode: false
+      - name: Sign for in-app updates
+        # The app installs an update only when SHA256SUMS.sig verifies with a key in UpdateTrust.swift.
+        # The private key is the UPDATE_SIGNING_KEY secret (base64 of the 32-byte Ed25519 key), set once
+        # with `swift scripts/release-key.swift setup-ci`. Without it the build is published unsigned.
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          raw="$(printf '%s' "${UPDATE_SIGNING_KEY:-}" | tr -d '[:space:]')"
+          if [ -z "$raw" ]; then
+            echo '::warning title=Build not signed::The UPDATE_SIGNING_KEY secret is not set, so the app will not offer this build as an update. Run: swift scripts/release-key.swift setup-ci'
+            exit 0
+          fi
+          if [ "$(printf '%s' "$raw" | base64 --decode 2>/dev/null | wc -c)" != 32 ]; then
+            echo '::error title=Bad signing key::UPDATE_SIGNING_KEY is not base64 of a 32-byte Ed25519 key.'
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/update-key.der"
+          trap 'rm -f "$key"' EXIT
+          # PKCS#8 header for a raw Ed25519 private key, then the 32 key bytes.
+          { printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'; printf '%s' "$raw" | base64 --decode; } > "$key"
+          openssl pkey -inform DER -in "$key" -pubout -outform DER -out "$RUNNER_TEMP/update-key.pub"
+          public="$(tail -c 32 "$RUNNER_TEMP/update-key.pub" | base64 -w0)"
+          if ! grep -Fq "\"$public\"" ../source/Packages/CleanerKit/Sources/CleanerActions/Update/UpdateTrust.swift; then
+            echo "::error title=Untrusted signing key::UPDATE_SIGNING_KEY belongs to public key $public, which the app does not trust."
+            exit 1
+          fi
+          openssl pkeyutl -sign -inkey "$key" -keyform DER -rawin -in SHA256SUMS -out "$RUNNER_TEMP/SHA256SUMS.bin"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/update-key.pub" -keyform DER -rawin \
+            -in SHA256SUMS -sigfile "$RUNNER_TEMP/SHA256SUMS.bin"
+          { base64 -w0 "$RUNNER_TEMP/SHA256SUMS.bin"; printf '\n'; } > SHA256SUMS.sig
+          [ "$(wc -c < SHA256SUMS.sig)" = 89 ]
+          echo "Signed SHA256SUMS with the trusted key $public."
       - name: Publish verified build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -202,5 +244,7 @@ jobs:
               --title "TruongCleaner $version · Build $build" \
               --notes-file ../notes.md
           fi
-          gh release upload "$tag" TruongCleaner.dmg TruongCleaner.zip install.sh TruongCleaner.dSYM.zip SHA256SUMS --clobber
+          assets=(TruongCleaner.dmg TruongCleaner.zip install.sh TruongCleaner.dSYM.zip SHA256SUMS)
+          if [ -f SHA256SUMS.sig ]; then assets+=(SHA256SUMS.sig); fi
+          gh release upload "$tag" "${assets[@]}" --clobber
           gh release edit "$tag" --draft=false --latest

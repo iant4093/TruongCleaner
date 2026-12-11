@@ -4,9 +4,10 @@ import os
 
 /// The public keys an update's `SHA256SUMS.sig` must verify against.
 ///
-/// The release owner signs `SHA256SUMS` on their own Mac with an Ed25519 key that never leaves it.
-/// The app embeds only the public half, so whoever can upload release assets still cannot ship
-/// an update the app will install. An empty key list trusts nothing: every update is refused.
+/// CI signs each release's `SHA256SUMS` with an Ed25519 key kept as a repository secret, in the
+/// release job that runs only for `main`. The app embeds only the public half, so whoever can merely
+/// upload release assets still cannot ship an update the app will install. An empty key list trusts
+/// nothing: every update is refused.
 public struct UpdateTrust: Sendable {
     /// Longest `SHA256SUMS.sig` may be. A real one is 89 bytes.
     public static let maxSignatureFileBytes = 1024
