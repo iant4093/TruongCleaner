@@ -172,6 +172,8 @@ final class UpdateChecker {
     /// Whether a clean, put-back, uninstall, empty-trash or owner command is running. An update
     /// restarts the app, which would cut that work off, so Install Update waits. `AppModel` sets it.
     @ObservationIgnored var isBusy: @MainActor () -> Bool = { false }
+    /// Check Now was pressed while an automatic check was running; that check reports its result.
+    @ObservationIgnored private var manualWaiting = false
 
     /// Shown when Install Update is blocked, and when an update stops because work started meanwhile.
     static let busyMessage = "Wait for the clean to finish, then install the update."
@@ -370,15 +372,23 @@ final class UpdateChecker {
         }
     }
 
-    private func check(manual: Bool) async {
-        guard !isChecking, let endpoint = Self.endpoint else { return }
+    private func check(manual requested: Bool) async {
+        guard let endpoint = Self.endpoint else { return }
+        if requested { manualResult = nil }
+        guard !isChecking else {
+            if requested { manualWaiting = true }
+            return
+        }
         isChecking = true
-        defer { isChecking = false }
-        if manual { manualResult = nil }
+        defer {
+            isChecking = false
+            manualWaiting = false
+        }
 
         let releases = await Self.fetchReleases(endpoint)
         // A cancelled request says nothing about GitHub, so it does not count as an attempt.
         guard !Task.isCancelled else { return }
+        let manual = requested || manualWaiting
         // The attempt counts toward the daily limit even when it failed.
         let now = Date.now
         lastChecked = now

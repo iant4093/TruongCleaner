@@ -28,6 +28,9 @@ struct GlobPrune: Sendable, Equatable {
         names = Self.names(forGlob: text)
         if !names.isEmpty {
             keepNames = Set(rule.guards.skipIfContains.map(Self.fold))
+            // Nothing inside an excluded folder (`.git`) can be offered, so it is totalled as one node
+            // too instead of keeping one entry per object file.
+            names.formUnion(rule.guards.excludeNames.map(Self.fold))
         }
     }
 

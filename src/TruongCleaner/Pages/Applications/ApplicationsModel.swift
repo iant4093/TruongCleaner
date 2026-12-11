@@ -275,7 +275,8 @@ final class ApplicationsModel {
         let running = RunningBundleIDs.current()
         var knownSizes: [String: AppSize] = [:]
         if keepingSizes {
-            for row in rows { if let size = row.size { knownSizes[row.id] = size } }
+            // A size cut short by a stop has no bytes; measure that app again.
+            for row in rows { if let size = row.size, size.allocatedBytes != nil { knownSizes[row.id] = size } }
         }
         rows = found.apps.map {
             ApplicationRow(
@@ -316,6 +317,8 @@ final class ApplicationsModel {
         await withTaskGroup(of: AppSize.self) { group in
             for url in urls { group.addTask { await sizer.size(of: url) } }
             for await size in group {
+                // A walk stopped by a cancel gives no size; leave the row unmeasured instead.
+                if Task.isCancelled { continue }
                 pending[size.appID] = size
                 if ContinuousClock.now - lastFlush >= .milliseconds(100) { flush() }
             }

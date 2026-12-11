@@ -11,6 +11,10 @@ import Synchronization
 ///
 /// The engine also tells the budget how many lanes are waiting to start (`setIdleLanes`). Extra threads
 /// leave that many threads free, so a walk that is still to start always finds a thread.
+///
+/// A walk that is waiting for its first thread while every thread is taken says so (`beginWaiting`).
+/// Extra threads of running walks then leave after their current folder, and no new extras are handed
+/// out, so the waiting walk starts within moments instead of after the longest walk ends.
 final class WorkerBudget: Sendable {
     private struct State {
         var used = 0
@@ -22,6 +26,8 @@ final class WorkerBudget: Sendable {
     private let state = Mutex(State())
     /// `total - used - idleLanes` as of the last change. Lets a walker skip the lock when nothing is free.
     private let room: Atomic<Int>
+    /// Walks waiting for their first thread.
+    private let waitingLanes = Atomic<Int>(0)
 
     init(total: Int) {
         self.total = max(1, total)
@@ -76,9 +82,26 @@ final class WorkerBudget: Sendable {
         }
     }
 
-    /// Takes one more thread for a walk that has work to hand out. False when none is free.
+    /// Marks a walk as waiting for its first thread. Pair with ``endWaiting()``.
+    func beginWaiting() {
+        _ = waitingLanes.wrappingAdd(1, ordering: .relaxed)
+    }
+
+    /// Ends a wait started with ``beginWaiting()``.
+    func endWaiting() {
+        _ = waitingLanes.wrappingSubtract(1, ordering: .relaxed)
+    }
+
+    /// True when a walk waits for its first thread and no thread is free: an extra thread should leave.
+    var extraShouldYield: Bool {
+        waitingLanes.load(ordering: .relaxed) > 0 && room.load(ordering: .relaxed) <= 0
+    }
+
+    /// Takes one more thread for a walk that has work to hand out. False when none is free, or when a
+    /// walk is waiting for its first thread.
     func tryAcquireExtra() -> Bool {
-        state.withLock { state in
+        guard waitingLanes.load(ordering: .relaxed) == 0 else { return false }
+        return state.withLock { state in
             guard state.used + state.idleLanes < total else { return false }
             state.used += 1
             publish(state)
@@ -115,6 +138,10 @@ extension WorkerBudget {
     ///
     /// Waiting only happens while another walk holds the budget, so it never polls while the app is idle.
     func acquireLane() async -> Bool {
+        if tryStartLane() { return true }
+        // Running walks give back their extra threads while this one waits.
+        beginWaiting()
+        defer { endWaiting() }
         var delay = Duration.milliseconds(2)
         while !tryStartLane() {
             if Task.isCancelled { return false }

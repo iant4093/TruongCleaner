@@ -29,6 +29,8 @@ public actor HistoryStore {
     static let keptCleans = 100
     /// The most bytes of clean lines a compaction keeps. The newest clean is always kept whole.
     static let keptCleanBytes = 4 << 20
+    /// Most bytes of older cleans kept only because their items are still in the Trash.
+    static let keptTrashBytes = 2 << 20
     /// The most owner-command lines a compaction keeps.
     static let keptCommands = 200
 
@@ -247,12 +249,13 @@ public actor HistoryStore {
 
     /// The raw lines a compaction keeps, in file order: every line of the newest cleans (at most
     /// ``keptCleans``, and no more than ``keptCleanBytes`` of them unless it is the newest clean),
-    /// the newest ``keptCommands`` command lines and the last `freeBegin` line. A clean with an item
-    /// that `isInTrash` still finds in the Trash is kept too, so Put Back and Free Space Now keep
-    /// working for it. Lines of a clean without a `begin` line are dropped.
+    /// the newest ``keptCommands`` command lines and the last `freeBegin` line. An older clean with an
+    /// item that `isInTrash` still finds in the Trash (same place and same file ID) is kept too, newest
+    /// first and up to ``keptTrashBytes``, so Put Back and Free Space Now keep working for it. Lines of a
+    /// clean without a `begin` line are dropped.
     static func compact(
         _ lines: [(line: HistoryLine, raw: Data)],
-        isInTrash: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+        isInTrash: (URL, UInt64) -> Bool = { url, fileID in (try? GateSystem.identity(of: url))?.fileID == fileID }
     ) -> [Data] {
         let cleanKinds: Set<String> = [
             HistoryLine.Kind.begin, HistoryLine.Kind.item, HistoryLine.Kind.finish,
@@ -262,13 +265,15 @@ public actor HistoryStore {
         var bytes: [UUID: Int] = [:]
         var commandIndexes: [Int] = []
         var lastFreeBegin: Int?
-        var moved: [UUID: [URL]] = [:]
+        var moved: [UUID: [(place: URL, fileID: UInt64)]] = [:]
         for (index, entry) in lines.enumerated() {
             let type = entry.line.type
             if cleanKinds.contains(type) {
                 if type == HistoryLine.Kind.begin, bytes[entry.line.cleanID] == nil { order.append(entry.line.cleanID) }
                 bytes[entry.line.cleanID, default: 0] += entry.raw.count + 1
-                if case .moved(let place)? = entry.line.item?.outcome { moved[entry.line.cleanID, default: []].append(place) }
+                if let item = entry.line.item, case .moved(let place) = item.outcome {
+                    moved[entry.line.cleanID, default: []].append((place, item.fileID))
+                }
             } else if type == HistoryLine.Kind.command {
                 commandIndexes.append(index)
             } else if type == HistoryLine.Kind.freeBegin {
@@ -284,8 +289,13 @@ public actor HistoryStore {
             keptCleans.insert(id)
             total += size
         }
-        for id in order where !keptCleans.contains(id) && (moved[id] ?? []).contains(where: isInTrash) {
+        var trashTotal = 0
+        for id in order.reversed() where !keptCleans.contains(id) {
+            let size = bytes[id] ?? 0
+            guard trashTotal + size <= Self.keptTrashBytes else { continue }
+            guard (moved[id] ?? []).contains(where: { isInTrash($0.place, $0.fileID) }) else { continue }
             keptCleans.insert(id)
+            trashTotal += size
         }
         let keptCommands = Set(commandIndexes.suffix(Self.keptCommands))
         return lines.enumerated().compactMap { index, entry in

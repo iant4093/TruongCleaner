@@ -200,7 +200,7 @@ final class WalkGroup: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let budget: WorkerBudget?
     private let maxThreads: Int
-    private let body: @Sendable () -> WorkerOutput
+    private let body: @Sendable (_ isExtra: Bool) -> WorkerOutput
     private let onFinished: @Sendable ([WorkerOutput]) -> Void
 
     /// - Parameters:
@@ -211,7 +211,7 @@ final class WalkGroup: Sendable {
     init(
         budget: WorkerBudget?,
         maxThreads: Int,
-        body: @escaping @Sendable () -> WorkerOutput,
+        body: @escaping @Sendable (_ isExtra: Bool) -> WorkerOutput,
         onFinished: @escaping @Sendable ([WorkerOutput]) -> Void
     ) {
         self.budget = budget
@@ -246,7 +246,7 @@ final class WalkGroup: Sendable {
 
     private func launch(releasesBudget: Bool) {
         let thread = Thread { [self] in
-            let output = body()
+            let output = body(releasesBudget)
             if releasesBudget { budget?.releaseExtra() }
             let finished = state.withLock { state -> [WorkerOutput]? in
                 state.outputs.append(output)

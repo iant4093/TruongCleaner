@@ -204,8 +204,12 @@ enum ProcessInspector {
             }
         }
         var outcome = Outcome.read
-        for descriptor in descriptors
-        where descriptor.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) {
+        for descriptor in descriptors {
+            if descriptor.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+                addSocketPath(of: pid, descriptor: descriptor.proc_fd, into: &accumulator)
+                continue
+            }
+            guard descriptor.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) else { continue }
             var info = vnode_fdinfowithpath()
             let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
             errno = 0
@@ -229,6 +233,20 @@ enum ProcessInspector {
             }
         }
         return outcome
+    }
+
+    /// Adds the file a Unix domain socket is bound to (an editor server in a temporary folder, for
+    /// example), so it counts as in use. A socket that cannot be read is ignored, as before.
+    private static func addSocketPath(of pid: Int32, descriptor: Int32, into accumulator: inout Accumulator) {
+        var info = socket_fdinfo()
+        let size = Int32(MemoryLayout<socket_fdinfo>.size)
+        guard proc_pidfdinfo(pid, descriptor, PROC_PIDFDSOCKETINFO, &info, size) == size,
+            info.psi.soi_kind == Int32(SOCKINFO_UN)
+        else { return }
+        var path = info.psi.soi_proto.pri_un.unsi_addr.ua_sun.sun_path
+        // Only an absolute path names a place; a relative one depends on where the process was.
+        guard path.0 == 0x2F, let parts = pathParts(&path) else { return }
+        accumulator.add(path: parts)
     }
 
     /// The vnode descriptors of a process, or nil with `errno` set to the reason.

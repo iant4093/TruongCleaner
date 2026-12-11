@@ -116,7 +116,7 @@ private final class WalkRun: Sendable {
             topFilesCapacity: max(0, options.topFilesCount),
             handoffLimit: maxWorkers > 1 ? maxWorkers : 0,
             prune: PrunePlan(options), descent: options.descent,
-            extras: budget == nil || maxWorkers == 1 ? nil : ExtraWorkers())
+            extras: budget == nil || maxWorkers == 1 ? nil : ExtraWorkers(), budget: budget)
         return WalkRun(
             root: root, volume: rootVolume, context: context, workers: workers, maxWorkers: maxWorkers, budget: budget)
     }
@@ -127,7 +127,7 @@ private final class WalkRun: Sendable {
         return await withCheckedContinuation { continuation in
             let group = WalkGroup(
                 budget: budget, maxThreads: maxWorkers,
-                body: { DirectoryWalker.work(context: context) },
+                body: { isExtra in DirectoryWalker.work(context: context, isExtra: isExtra) },
                 onFinished: { outputs in
                     // The walk is over: drop the link from the context back to the thread group.
                     context.extras?.install(nil)

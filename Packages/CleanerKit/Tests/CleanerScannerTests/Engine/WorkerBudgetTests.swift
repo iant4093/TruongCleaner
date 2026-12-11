@@ -37,6 +37,25 @@ struct WorkerBudgetTests {
     }
 
     @Test
+    func aWalkWaitingForItsFirstThreadMakesExtrasLeave() {
+        let budget = WorkerBudget(total: 2)
+        #expect(budget.tryStartLane())
+        #expect(budget.tryAcquireExtra())
+        #expect(budget.extraShouldYield == false)
+
+        budget.beginWaiting()
+        #expect(budget.extraShouldYield)
+        budget.releaseExtra()
+        // A thread is free now: the waiting walk takes it, and no new extra may take it first.
+        #expect(budget.extraShouldYield == false)
+        #expect(budget.tryAcquireExtra() == false)
+        #expect(budget.tryStartLane())
+        budget.endWaiting()
+        #expect(budget.extraShouldYield == false)
+        #expect(budget.used == 2)
+    }
+
+    @Test
     func withNoLaneWaitingAnExtraMayTakeEveryFreeThread() {
         let budget = WorkerBudget(total: 3)
         #expect(budget.tryStartLane())

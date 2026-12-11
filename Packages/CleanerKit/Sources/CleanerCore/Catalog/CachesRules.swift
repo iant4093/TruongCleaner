@@ -17,7 +17,8 @@ enum CachesRules {
     ///
     /// `BraveSoftware`, `Chromium`, `Microsoft Edge` and `Vivaldi` are excluded as well as the
     /// catalog's `Google` and `Firefox`: those folders are not bundle IDs, so the owner guard
-    /// cannot tell which browser to check. Excluding more is the safe direction.
+    /// cannot tell which browser to check. Excluding more is the safe direction. `JetBrains` holds the
+    /// IDEs' Local History (uncommitted change history) and indexes, and has no bundle ID to check.
     static let userCaches = Rule(
         id: "user.caches",
         category: .caches,
@@ -26,7 +27,9 @@ enum CachesRules {
         match: .children,
         guards: Guards(
             owners: [.childNameAsBundleID(stripSuffix: nil)],
-            excludeNames: ["Google", "Firefox", "BraveSoftware", "Chromium", "Microsoft Edge", "Vivaldi"]
+            excludeNames: [
+                "Google", "Firefox", "BraveSoftware", "Chromium", "Microsoft Edge", "Vivaldi", "JetBrains",
+            ]
         ),
         access: .user,
         action: .trash,

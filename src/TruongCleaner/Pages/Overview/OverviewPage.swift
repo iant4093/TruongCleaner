@@ -49,6 +49,8 @@ struct OverviewPage: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await model.refreshIfNeeded()
+            // Sizes measured before a clean are out of date; measure again since the user asked once.
+            if appModel.categories.isStale { appModel.categories.start(force: false) }
         }
     }
 

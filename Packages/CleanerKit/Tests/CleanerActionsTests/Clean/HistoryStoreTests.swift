@@ -195,10 +195,10 @@ struct HistoryStoreTests {
         }
 
         let decoder = JSONDecoder()
-        let kept = try HistoryStore.compact(lines, isInTrash: { $0 == inTrash })
+        let kept = try HistoryStore.compact(lines, isInTrash: { place, _ in place == inTrash })
             .map { try decoder.decode(HistoryLine.self, from: $0) }
         #expect(kept.contains { $0.cleanID == oldID && $0.type == HistoryLine.Kind.item })
-        let dropped = try HistoryStore.compact(lines, isInTrash: { _ in false })
+        let dropped = try HistoryStore.compact(lines, isInTrash: { _, _ in false })
             .map { try decoder.decode(HistoryLine.self, from: $0) }
         #expect(!dropped.contains { $0.cleanID == oldID })
     }
