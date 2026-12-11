@@ -2,7 +2,9 @@
 # Signs a published release so the app will install it as an in-app update.
 #   scripts/sign-release.sh <tag> [--replace]        for example: scripts/sign-release.sh build-36
 #
-# Dev tool: run by hand on the release owner's Mac, never by CI. It
+# CI signs each release itself once the UPDATE_SIGNING_KEY secret is set
+# (swift scripts/release-key.swift setup-ci). Use this only for a build that was published
+# unsigned. Dev tool: run by hand on the release owner's Mac. It
 #   1. downloads SHA256SUMS and TruongCleaner.zip from the release,
 #   2. checks the ZIP against SHA256SUMS,
 #   3. signs the exact SHA256SUMS bytes with the key in the login Keychain

@@ -1,14 +1,19 @@
-// Release signing key for in-app updates. Dev tool: run by hand on the release owner's Mac, never by CI
-// and never from the app.
+// Release signing key for in-app updates. Dev tool: run by hand on the release owner's Mac, never
+// from the app.
 //
 //   swift scripts/release-key.swift generate      make the Ed25519 key, keep it in the login Keychain
 //   swift scripts/release-key.swift public        print the public key (base64)
 //   swift scripts/release-key.swift sign <file>   write <file>.sig, a detached signature over the
 //                                                 exact bytes of <file>, then verify it
+//   swift scripts/release-key.swift setup-ci      one time: store the key as the UPDATE_SIGNING_KEY
+//                                                 secret of iant4093/TruongCleaner, then start a CI
+//                                                 run on main so the newest build comes out signed
 //
-// The private key lives only in the login Keychain (generic password, service
-// com.iant4093.TruongCleaner.update-signing, account ed25519). It is never printed or written to a
-// file. This script does not call /usr/bin/security, because that would put the secret in argv.
+// The private key lives in the login Keychain (generic password, service
+// com.iant4093.TruongCleaner.update-signing, account ed25519) and, after setup-ci, in the repository's
+// Actions secret, where CI uses it to sign every release (the same way TruongStream signs its
+// updates). It is never printed or written to a file. This script does not call /usr/bin/security,
+// and setup-ci hands the key to gh on standard input, so the secret never appears in argv.
 //
 // The .sig file is one line: standard base64 of the 64 signature bytes, then a newline. The app
 // (CleanerActions/Update/UpdateTrust.swift) accepts exactly that format.
@@ -126,13 +131,53 @@ func sign(path: String) {
     say("Signed \(path) (\(message.count) bytes). Wrote \(output.path) and verified it.")
 }
 
+let repository = "iant4093/TruongCleaner"
+
+/// Runs `gh` with `arguments`, writing `input` (if any) to its standard input. Returns the exit status.
+func runGitHubCLI(_ arguments: [String], input: Data? = nil) -> Int32 {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = ["gh"] + arguments
+    let pipe = Pipe()
+    if input != nil { process.standardInput = pipe }
+    do {
+        try process.run()
+    } catch {
+        fail("could not start the GitHub CLI (gh). Install it and run 'gh auth login' first.")
+    }
+    if let input {
+        pipe.fileHandleForWriting.write(input)
+        try? pipe.fileHandleForWriting.close()
+    }
+    process.waitUntilExit()
+    return process.terminationStatus
+}
+
+/// Stores the key as the repository secret CI signs releases with, then starts a run on main.
+func setupCI() {
+    let key = loadKey()
+    let secret = Data(key.rawRepresentation.base64EncodedString().utf8)
+    let stored = runGitHubCLI(["secret", "set", "UPDATE_SIGNING_KEY", "--repo", repository, "--app", "actions"],
+                              input: secret)
+    guard stored == 0 else { fail("gh could not set the UPDATE_SIGNING_KEY secret (exit \(stored)). Nothing else was done.") }
+    say("Stored the signing key as the UPDATE_SIGNING_KEY secret of \(repository).")
+    say("Public key (the app already trusts it): \(key.publicKey.rawRepresentation.base64EncodedString())")
+    let started = runGitHubCLI(["workflow", "run", "ci.yml", "--repo", repository, "--ref", "main"])
+    if started == 0 {
+        say("Started CI on main. When it finishes, the new build is signed and the app offers it as an update.")
+    } else {
+        say("The secret is set, but CI did not start (exit \(started)). The next push to main publishes a signed build.")
+    }
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch (arguments.first, arguments.count) {
 case ("generate", 1): generate()
 case ("public", 1): printPublic()
 case ("sign", 2): sign(path: arguments[1])
+case ("setup-ci", 1): setupCI()
 default:
     FileHandle.standardError.write(
-        Data("usage: swift scripts/release-key.swift generate | public | sign <file>\n".utf8))
+        Data("usage: swift scripts/release-key.swift generate | public | sign <file> | setup-ci\n".utf8))
     exit(2)
 }
