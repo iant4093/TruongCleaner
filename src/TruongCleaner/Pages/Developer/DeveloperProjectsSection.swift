@@ -48,8 +48,8 @@ struct DeveloperProjectsSection: View {
             Text("Project folders")
         } footer: {
             Text(
-                "Finds node_modules, .build, target and similar folders in projects you have not "
-                    + "touched for 30 days. Folders that hold a .git folder are left alone."
+                "Finds node_modules, .build, target and similar build folders that have not "
+                    + "changed for 30 days. Folders that hold a .git folder are left alone."
             )
         }
     }
@@ -92,8 +92,11 @@ struct DeveloperProjectsSection: View {
                 if let notice = model.projects.notice {
                     Label(notice, systemImage: "exclamationmark.triangle")
                 }
-                if model.projects.scanWasPartial {
+                if model.projects.scanWasStopped {
                     Text("The search stopped early. These are the build folders found so far.")
+                        .foregroundStyle(.secondary)
+                } else if model.projects.scanWasPartial {
+                    Text("Some folders could not be read completely, so sizes may be low.")
                         .foregroundStyle(.secondary)
                 }
                 if groups.isEmpty {

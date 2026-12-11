@@ -108,7 +108,7 @@ private struct SunburstChart: View {
             .overlay(alignment: .topTrailing) { tooltip(in: proxy.size, at: pointer, anchoredLeft: false) }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Size chart of \(tree.root.name). The list shows the same items.")
+        .accessibilityLabel("Size chart of \(SpaceLensModel.displayName(of: tree)). The list shows the same items.")
     }
 
     private func sector(at point: CGPoint, in geometry: SunburstGeometry) -> SunburstLayout.Sector? {
@@ -132,7 +132,7 @@ private struct SunburstChart: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Go up one level")
-            .accessibilityHint("Currently showing \(tree.root.name)")
+            .accessibilityHint("Currently showing \(SpaceLensModel.displayName(of: tree))")
         } else {
             centerLabel(diameter: diameter, showsUpHint: false)
                 .accessibilityElement(children: .combine)
@@ -146,7 +146,7 @@ private struct SunburstChart: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-            Text(tree.root.name)
+            Text(SpaceLensModel.displayName(of: tree))
                 .font(.callout.weight(.semibold))
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
@@ -168,7 +168,7 @@ private struct SunburstChart: View {
     @ViewBuilder
     private func tooltip(in size: CGSize, at point: CGPoint, anchoredLeft: Bool) -> some View {
         if let hovered, (point.x <= size.width / 2) == anchoredLeft {
-            SunburstTooltip(node: hovered.node, rootBytes: tree.root.bytes, rootName: tree.root.name)
+            SunburstTooltip(node: hovered.node, rootBytes: tree.root.bytes, rootName: SpaceLensModel.displayName(of: tree))
                 .offset(
                     x: anchoredLeft ? point.x + 14 : point.x - size.width - 14,
                     y: min(point.y + 14, max(0, size.height - 70))

@@ -279,6 +279,16 @@ struct CleanerTests {
         }
     }
 
+    @Test func run_takesANewSnapshotForEachItemWhileTheLastOneFailed() async throws {
+        try await withCleanHarness { harness in
+            let items = try (0..<3).map { try harness.addCacheFile("f\($0).bin") }
+            let source = CountingSource()
+            let cleaner = harness.cleaner(source: source.make(OpenFilesSnapshot.failed))
+            _ = await harness.run(CleanPlan(items: items), cleaner: cleaner)
+            #expect(source.calls == 3)
+        }
+    }
+
     @Test func run_aFailedSnapshotKeepsEveryItem() async throws {
         try await withCleanHarness { harness in
             let item = try harness.addCacheFile("a.bin")

@@ -20,8 +20,17 @@ final class SpaceLensModel {
         case failed(String)
     }
 
-    /// Walk settings from the brief: three levels of totals, no largest-files list.
-    private static let walkOptions = WalkOptions(maxWorkers: 8, totalsDepth: 3, topFilesCount: 0)
+    /// Walk settings from the brief: three levels of totals, no largest-files list. Threads come from the
+    /// process-wide budget (`SharedBudgetWalk`), shared with the other pages' scans.
+    private static let walkOptions = WalkOptions(totalsDepth: 3, topFilesCount: 0)
+    /// Most scanned folders kept for the session. The least recently shown is dropped first.
+    private static let cacheLimit = 16
+    /// The Data volume, where everything users keep on "Macintosh HD" lives.
+    private static let dataVolume = URL(filePath: "/System/Volumes/Data", directoryHint: .isDirectory)
+    /// The startup disk's name as Finder shows it.
+    private static let diskName: String =
+        (try? URL(filePath: "/").resourceValues(forKeys: [.volumeLocalizedNameKey]).volumeLocalizedName)
+        ?? "Macintosh HD"
 
     /// The folder the user chose. The breadcrumb starts here.
     private(set) var root: URL
@@ -30,6 +39,8 @@ final class SpaceLensModel {
     private(set) var state: State = .idle
 
     @ObservationIgnored private var cache: [String: LensTree] = [:]
+    /// Keys of ``cache``, least recently shown first.
+    @ObservationIgnored private var cacheOrder: [String] = []
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
 
@@ -58,18 +69,31 @@ final class SpaceLensModel {
     /// Forgets every cached result and scans the current folder again.
     func rescan() {
         cache.removeAll()
+        cacheOrder.removeAll()
         load(current)
     }
 
     /// Makes `url` the new root of the breadcrumb and scans it.
     func choose(_ url: URL) {
+        let url = Self.scanRoot(for: url)
         root = url
         path = [url]
         load(url)
     }
 
-    /// Opens a child folder: it joins the breadcrumb and is scanned (or taken from the cache).
+    /// Opens a folder below the current one: it joins the breadcrumb and is scanned (or taken from the cache).
+    /// A folder two or three levels down (an outer ring of the chart) brings the folders in between along, so
+    /// Up goes back one level at a time.
     func explore(_ url: URL) {
+        let base = current.standardizedFileURL.pathComponents
+        let target = url.standardizedFileURL.pathComponents
+        if target.count > base.count + 1, Array(target.prefix(base.count)) == base {
+            var step = current
+            for component in target[base.count..<(target.count - 1)] {
+                step = step.appending(path: component, directoryHint: .isDirectory)
+                path.append(step)
+            }
+        }
         path.append(url)
         load(url)
     }
@@ -104,6 +128,7 @@ final class SpaceLensModel {
         generation += 1
         let token = generation
         if let cached = cache[Self.cacheKey(url)] {
+            touchCache(Self.cacheKey(url))
             task = nil
             state = .ready(cached)
             return
@@ -117,16 +142,19 @@ final class SpaceLensModel {
         }
         task = Task { [weak self] in
             do {
-                let result = try await BulkWalker.walk(url, options: Self.walkOptions, progress: onProgress)
+                let result = try await SharedBudgetWalk.walk(url, options: Self.walkOptions, progress: onProgress)
                 // A cancelled walk returns what it had. That is never shown as a result.
                 guard !Task.isCancelled, !result.partial else { return }
                 let tree = await LensTree.build(from: result)
                 guard !Task.isCancelled else { return }
                 self?.finish(tree, for: url, token: token)
+            } catch is CancellationError {
+                // Stopped while waiting for a walker thread: nothing to show.
+                return
             } catch let error as ScanError {
                 self?.fail(error.userMessage, token: token)
             } catch {
-                self?.fail("“\(url.lastPathComponent)” could not be scanned.", token: token)
+                self?.fail("“\(Self.displayName(of: url))” could not be scanned.", token: token)
             }
         }
     }
@@ -138,8 +166,19 @@ final class SpaceLensModel {
 
     private func finish(_ tree: LensTree, for url: URL, token: Int) {
         guard token == generation else { return }
-        cache[Self.cacheKey(url)] = tree
+        let key = Self.cacheKey(url)
+        cache[key] = tree
+        touchCache(key)
+        while cacheOrder.count > Self.cacheLimit {
+            cache[cacheOrder.removeFirst()] = nil
+        }
         state = .ready(tree)
+    }
+
+    /// Marks a cached folder as the most recently shown.
+    private func touchCache(_ key: String) {
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
     }
 
     private func fail(_ message: String, token: Int) {
@@ -149,5 +188,30 @@ final class SpaceLensModel {
 
     private static func cacheKey(_ url: URL) -> String {
         url.standardizedFileURL.path
+    }
+
+    // MARK: The whole disk
+
+    /// "Macintosh HD" (`/`) is the sealed System volume. Users, Applications, Library and the rest of what
+    /// people keep on it live on the Data volume, reached from `/` through firmlinks that the walker skips as
+    /// another volume. A chosen `/` is scanned as the Data volume instead.
+    static func scanRoot(for url: URL) -> URL {
+        guard url.standardizedFileURL.path == "/", FileManager.default.fileExists(atPath: dataVolume.path) else {
+            return url
+        }
+        return dataVolume
+    }
+
+    /// The name shown for a folder: its own name, or the disk's name for the Data volume.
+    static func displayName(of url: URL) -> String {
+        if url.standardizedFileURL.path == dataVolume.standardizedFileURL.path { return diskName }
+        let name = url.lastPathComponent
+        return name.isEmpty ? "/" : name
+    }
+
+    /// The name of a scanned folder as the page shows it.
+    static func displayName(of tree: LensTree) -> String {
+        guard let url = tree.root.url else { return tree.root.name }
+        return displayName(of: url)
     }
 }

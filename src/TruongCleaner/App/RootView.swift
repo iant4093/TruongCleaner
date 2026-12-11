@@ -23,6 +23,10 @@ struct RootView: View {
             // Once, on the first launch. Help > Welcome to TruongCleaner shows it again.
             if !onboardingDone { model.isOnboardingPresented = true }
         }
+        .onChange(of: model.isBusy) { wasBusy, isBusy in
+            // A clean, Put Back, uninstall, Empty Trash or command just changed what is on disk.
+            if wasBusy, !isBusy { model.categories.markStale() }
+        }
     }
 
     /// `List(selection:)` needs an optional binding. A cleared selection is ignored.

@@ -110,13 +110,16 @@ struct LivenessOwnerArgvTests {
         }
     }
 
-    /// Polls `check` for up to five seconds, because a new process needs a moment to appear.
+    /// Polls `check` for up to five seconds, because a new process needs a moment to appear. Kept
+    /// owner answers are forgotten before each look, so every look reads the process table.
     private func eventually(_ check: () async -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(5)
         while Date() < deadline {
+            ProcessOwnerMatcher.cache.removeAll()
             if await check() { return true }
             try? await Task.sleep(for: .milliseconds(50))
         }
+        ProcessOwnerMatcher.cache.removeAll()
         return await check()
     }
 
@@ -230,6 +233,7 @@ struct LivenessOwnerArgvTests {
         let deadline = Date().addingTimeInterval(5)
         while verdict.isAllowed, Date() < deadline {
             try await Task.sleep(for: .milliseconds(50))
+            ProcessOwnerMatcher.cache.removeAll()
             verdict = try await h.verdict(for: file, rule: rule, context: context)
         }
         return verdict

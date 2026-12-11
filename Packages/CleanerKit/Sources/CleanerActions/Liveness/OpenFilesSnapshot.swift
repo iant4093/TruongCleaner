@@ -51,6 +51,9 @@ public struct OpenFilesSnapshot: OpenFilesProvider {
         self.completeness = completeness
     }
 
+    /// Whether every process was read. Only such a snapshot is worth reusing for later items.
+    var isComplete: Bool { completeness == .complete }
+
     /// A snapshot that knows nothing and answers `nil` to every question.
     static var failed: OpenFilesSnapshot {
         OpenFilesSnapshot(prefixes: [], identities: [], completeness: .failed)

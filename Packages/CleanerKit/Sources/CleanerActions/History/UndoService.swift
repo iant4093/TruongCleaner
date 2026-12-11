@@ -111,7 +111,7 @@ public struct UndoService: Sendable {
         var report = FreeSpaceReport()
         let candidates: [TrashedItem]
         do {
-            candidates = try await history.trashedItems()
+            candidates = try await itemsStillInTrash(history: history)
         } catch {
             return report
         }
@@ -150,6 +150,16 @@ public struct UndoService: Sendable {
             }
         }
         return report
+    }
+
+    /// The items from history that a clean moved to the Trash, were not put back or freed since,
+    /// and are still there: items that left the Trash afterwards (the Trash was emptied, or they
+    /// were moved out) are left out. Items whose Trash entry changed or that point outside a Trash
+    /// are kept, so Free Space Now can say why it leaves them.
+    public func itemsStillInTrash(history: HistoryStore) async throws -> [TrashedItem] {
+        try await history.trashedItems().filter {
+            inspectTrashed($0.trashURL, fileID: $0.item.fileID) != .goneFromTrash
+        }
     }
 
     /// Nil when `trashURL` is a direct child of a Trash and has file ID `fileID`; otherwise why not.

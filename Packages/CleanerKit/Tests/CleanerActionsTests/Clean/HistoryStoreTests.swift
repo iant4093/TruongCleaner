@@ -142,4 +142,57 @@ struct HistoryStoreTests {
         #expect(try await store.trashedItems().map(\.item.findingID) == [items[2].findingID])
         #expect(try await store.followUps().map(\.kind) == [.undone, .freed])
     }
+
+    // MARK: Compaction
+
+    @Test func compact_keepsTheNewestCleansTheNewestCommandsAndTheLastFreeBegin() throws {
+        let encoder = JSONEncoder()
+        var lines: [(line: HistoryLine, raw: Data)] = []
+        func add(_ line: HistoryLine) throws {
+            lines.append((line: line, raw: try encoder.encode(line)))
+        }
+        var cleanIDs: [UUID] = []
+        for _ in 0..<(HistoryStore.keptCleans + 3) {
+            let id = UUID()
+            cleanIDs.append(id)
+            for type in [HistoryLine.Kind.begin, HistoryLine.Kind.item, HistoryLine.Kind.finish] {
+                try add(HistoryLine(type: type, cleanID: id, at: Date()))
+            }
+        }
+        for _ in 0..<(HistoryStore.keptCommands + 3) {
+            try add(HistoryLine(type: HistoryLine.Kind.command, cleanID: UUID(), at: Date()))
+        }
+        let lastFreeBegin = UUID()
+        try add(HistoryLine(type: HistoryLine.Kind.freeBegin, cleanID: UUID(), at: Date(), trashPaths: []))
+        try add(HistoryLine(type: HistoryLine.Kind.freeBegin, cleanID: lastFreeBegin, at: Date(), trashPaths: []))
+
+        let decoder = JSONDecoder()
+        let kept = try HistoryStore.compact(lines).map { try decoder.decode(HistoryLine.self, from: $0) }
+
+        let keptBegins = kept.filter { $0.type == HistoryLine.Kind.begin }.map(\.cleanID)
+        #expect(keptBegins == Array(cleanIDs.suffix(HistoryStore.keptCleans)))
+        #expect(kept.filter { $0.type == HistoryLine.Kind.item }.count == HistoryStore.keptCleans)
+        #expect(kept.filter { $0.type == HistoryLine.Kind.finish }.count == HistoryStore.keptCleans)
+        #expect(kept.filter { $0.type == HistoryLine.Kind.command }.count == HistoryStore.keptCommands)
+        #expect(kept.filter { $0.type == HistoryLine.Kind.freeBegin }.map(\.cleanID) == [lastFreeBegin])
+    }
+
+    @Test func store_beginCompactsALargeFileAndKeepsItPrivate() async throws {
+        let tree = try FixtureTree()
+        defer { tree.remove() }
+        let file = tree.url(for: "history.jsonl")
+        let store = HistoryStore(fileURL: file, compactionLimit: 1)
+        try await store.recordFreeBegin(trashURLs: [URL(filePath: "/fixture/.Trash/a")])
+        try await store.recordFreeBegin(trashURLs: [URL(filePath: "/fixture/.Trash/b")])
+        let oldID = UUID()
+        try await store.begin(CleanPlan(items: []), id: oldID)
+        let newID = UUID()
+        try await store.begin(CleanPlan(items: []), id: newID)
+
+        #expect(try await store.freeBeginPaths() == [[URL(filePath: "/fixture/.Trash/b")]])
+        #expect(Set(try await store.cleans().map(\.id)) == [oldID, newID])
+        var info = stat()
+        #expect(stat(file.path, &info) == 0)
+        #expect(info.st_mode & 0o777 == 0o600)
+    }
 }

@@ -44,14 +44,15 @@ enum TrashRules {
     ///
     /// The catalog root is `/Volumes/*/.Trashes/<uid>`, where `<uid>` is the current user's ID.
     /// `RootSpec` has no user ID component. The closest root without it would include other
-    /// users' trash folders, which is broader, so the root stops at `.Trashes` and the rule only
-    /// measures until the model gains a user-ID base. The action is `.deletePermanently`, as for
-    /// `trash.user`.
+    /// users' trash folders, which is broader. A `.Trashes` folder is also closed to the user, so a
+    /// root there only showed "needs access" for every mounted drive and read every volume on each
+    /// scan. Until the model gains a user-ID base the rule has no roots and measures nothing. The
+    /// action is `.deletePermanently`, as for `trash.user`.
     static let trashVolumes = Rule(
         id: "trash.volumes",
         category: .trash,
         tier: .review,
-        roots: [.absolute(["Volumes", "*", ".Trashes"])],
+        roots: [],
         match: .measureOnly,
         access: .user,
         action: .deletePermanently,

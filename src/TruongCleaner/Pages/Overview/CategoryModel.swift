@@ -19,6 +19,18 @@ final class CategoryModel {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var lastFinished: ContinuousClock.Instant?
 
+    /// True when sizes are on screen but something changed since they were measured: a clean, Empty
+    /// Trash, or new Full Disk Access.
+    var isStale: Bool {
+        totals != nil && lastFinished == nil
+    }
+
+    /// Marks the last measurement as out of date. Its sizes stay on screen, and the next
+    /// `start(force: false)` measures again instead of waiting out the ten minutes.
+    func markStale() {
+        lastFinished = nil
+    }
+
     /// Starts a measurement unless one is running or the last one is under ten minutes old.
     func startIfNeeded() {
         start(force: false)

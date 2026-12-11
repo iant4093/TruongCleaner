@@ -72,9 +72,12 @@ private func openReadOnly(_ url: URL) throws -> Int32 {
 private func eventually(seconds: Double = 5, _ check: () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(seconds)
     while Date() < deadline {
+        // Owner answers are kept for a moment; forget them so every look is fresh.
+        ProcessOwnerMatcher.cache.removeAll()
         if await check() { return true }
         try? await Task.sleep(for: .milliseconds(50))
     }
+    ProcessOwnerMatcher.cache.removeAll()
     return await check()
 }
 

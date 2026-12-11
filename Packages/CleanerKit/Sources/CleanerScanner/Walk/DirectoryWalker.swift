@@ -12,6 +12,15 @@ private let vnodeSymlink: UInt32 = 5
 private let directoryIsMountPoint: UInt32 = 0x0000_0001  // DIR_MNTSTATUS_MNTPOINT
 private let directoryIsAutomountTrigger: UInt32 = 0x0000_0002  // DIR_MNTSTATUS_TRIGGER
 
+// SF_DATALESS from <sys/stat.h>: a cloud placeholder (iCloud Drive, File Provider) with no local contents.
+private let entryIsDataless: UInt32 = 0x4000_0000
+
+// From <sys/resource.h>: IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD and
+// IOPOL_MATERIALIZE_DATALESS_FILES_OFF. Literals so the build does not depend on how Swift imports them.
+private let iopolTypeMaterializeDataless: Int32 = 3
+private let iopolScopeThread: Int32 = 1
+private let iopolMaterializeDatalessOff: Int32 = 1
+
 /// Counts kept per worker and merged at the end.
 struct WalkCounters: Sendable {
     var files = 0
@@ -184,6 +193,9 @@ struct DirectoryWalker {
 
     /// Worker body: take directories off the shared queue until the walk ends.
     static func work(context: WalkContext) -> WorkerOutput {
+        // Backstop for the dataless skip in `parse`: this thread never makes macOS fetch cloud
+        // contents. A failure only loses the backstop, so the result is not checked.
+        _ = setiopolicy_np(iopolTypeMaterializeDataless, iopolScopeThread, iopolMaterializeDatalessOff)
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: bulkBufferSize, alignment: 16)
         defer { buffer.deallocate() }
         var walker = DirectoryWalker(context: context, buffer: buffer)
@@ -472,6 +484,12 @@ struct DirectoryWalker {
             if mountStatus & (directoryIsMountPoint | directoryIsAutomountTrigger) != 0 {
                 // Never opened: a stale network mount or an autofs trigger can block the open for good.
                 counters.crossVolumeSkipped += 1
+                return
+            }
+            if flags & entryIsDataless != 0 {
+                // A cloud placeholder folder has no local bytes, and listing it makes macOS fetch the listing
+                // over the network, which can stall the walk. Only its date counts towards the folder above.
+                frame.totals.note(time: modified)
                 return
             }
             frame.directories.append(

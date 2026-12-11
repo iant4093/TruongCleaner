@@ -10,6 +10,9 @@ enum CatalogFixture {
     /// `/Volumes/*/.Trashes/<uid>` cannot be written as a `RootSpec` without also reaching other users.
     static let inertRuleIDs: Set<String> = ["trash.ours", "trash.volumes"]
 
+    /// Inert placeholders that have no roots at all, so a scan never reads anything for them.
+    static let rootlessRuleIDs: Set<String> = ["trash.volumes"]
+
     static func rule(_ id: String) throws -> Rule {
         try #require(Catalog.all.first { $0.id == id }, "rule \(id) is missing from the catalog")
     }

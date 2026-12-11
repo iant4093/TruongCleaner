@@ -20,14 +20,13 @@ struct SmartCleanPage: View {
 
     // MARK: Content by state
 
+    /// One form serves the scan and its results, so the list keeps its scroll position and open rows
+    /// when the scan finishes.
     @ViewBuilder
     private var content: some View {
-        switch model.state {
-        case .idle:
+        if case .idle = model.state {
             introForm
-        case .scanning(let progress):
-            scanningForm(progress)
-        case .results, .cleaning, .finished:
+        } else {
             resultsForm
         }
     }
@@ -81,36 +80,26 @@ struct SmartCleanPage: View {
 
     // MARK: During a scan
 
-    /// Progress at the top, then every section as soon as its rules have finished.
-    private func scanningForm(_ progress: ScanProgress) -> some View {
-        Form {
-            header(scanningSubtitle)
-
-            Section {
-                ProgressView(value: Double(model.finishedRuleCount), total: Double(max(1, model.totalRuleCount))) {
-                    Text("\(model.finishedRuleCount) of \(model.totalRuleCount) checks done")
-                        .monospacedDigit()
-                }
-                .progressViewStyle(.linear)
-                .accessibilityLabel("Scan progress")
-                .accessibilityValue("\(model.finishedRuleCount) of \(model.totalRuleCount) checks done")
-                HStack {
-                    Text("\(progress.files.formatted()) files checked")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Stop") { model.stopScan() }
-                }
-            } footer: {
-                if let waiting = stillChecking {
-                    Text("Still checking: \(waiting)")
-                }
+    /// Progress at the top of the form while a scan runs. Every section shows as soon as its rules have finished.
+    private var scanProgressSection: some View {
+        Section {
+            ProgressView(value: Double(model.finishedRuleCount), total: Double(max(1, model.totalRuleCount))) {
+                Text("\(model.finishedRuleCount) of \(model.totalRuleCount) checks done")
+                    .monospacedDigit()
             }
-
-            resultSections
+            .progressViewStyle(.linear)
+            .accessibilityLabel("Scan progress")
+            .accessibilityValue("\(model.finishedRuleCount) of \(model.totalRuleCount) checks done")
+            HStack {
+                ScanFilesText(model: model)
+                Spacer()
+                Button("Stop") { model.stopScan() }
+            }
+        } footer: {
+            if let waiting = stillChecking {
+                Text("Still checking: \(waiting)")
+            }
         }
-        .formStyle(.grouped)
-        .itemRowActionColumn(.icon)
     }
 
     private var scanningSubtitle: String {
@@ -127,7 +116,11 @@ struct SmartCleanPage: View {
 
     private var resultsForm: some View {
         Form {
-            header(resultsSubtitle)
+            header(model.isScanning ? scanningSubtitle : resultsSubtitle)
+
+            if model.isScanning {
+                scanProgressSection
+            }
 
             if let notice = model.notice {
                 Section {
@@ -139,7 +132,7 @@ struct SmartCleanPage: View {
                 Section { AccessChangedBanner { model.scan() } }
             }
 
-            if model.sections.isEmpty {
+            if !model.isScanning, model.sections.isEmpty {
                 Section {
                     ContentUnavailableView(
                         "Nothing to Clean",
@@ -172,8 +165,11 @@ struct SmartCleanPage: View {
     }
 
     private var resultsSubtitle: String {
-        if model.scanWasPartial {
+        if model.scanWasStopped {
             return "The scan stopped early. These are the items found so far."
+        }
+        if model.scanWasPartial {
+            return "Some folders could not be read completely, so sizes may be low."
         }
         let seconds = model.scanDuration.map { duration -> String in
             let parts = duration.components
@@ -212,8 +208,8 @@ struct SmartCleanPage: View {
                     showConfirm = true
                 }
             }
-        case .cleaning(let progress):
-            CleanProgressBar(done: progress?.done ?? 0, total: progress?.total ?? 0)
+        case .cleaning:
+            SmartCleanProgressBar(model: model)
         case .idle, .scanning, .finished:
             EmptyView()
         }
@@ -236,6 +232,27 @@ struct SmartCleanPage: View {
                 "\($0.category.smartCleanTitle): \(ByteFormatter.string($0.bytes))"
             }
         )
+    }
+}
+
+/// "1,234 files checked" for a running scan. A view of its own, so the counter, which changes ten times a
+/// second, redraws only this text.
+struct ScanFilesText: View {
+    let model: SmartCleanModel
+
+    var body: some View {
+        Text("\(model.scanProgress.files.formatted()) files checked")
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+}
+
+/// The clean bar's place while a clean runs. A view of its own, so progress updates redraw only the bar.
+struct SmartCleanProgressBar: View {
+    let model: SmartCleanModel
+
+    var body: some View {
+        CleanProgressBar(done: model.cleanProgress?.done ?? 0, total: model.cleanProgress?.total ?? 0)
     }
 }
 

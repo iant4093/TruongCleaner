@@ -75,12 +75,15 @@ enum ProcessTable {
         return parse(Array(buffer.prefix(size)))
     }
 
-    /// Whether the process no longer exists or is a zombie (it ended and has not been reaped yet).
+    /// Whether the process no longer exists, is on its way out of `exit()`, or is a zombie (it ended
+    /// and has not been reaped yet).
     static func hasEnded(_ pid: Int32) -> Bool {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         errno = 0
-        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size { return info.pbi_status == UInt32(SZOMB) }
+        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size {
+            return info.pbi_status == UInt32(SZOMB) || (info.pbi_flags & UInt32(PROC_FLAG_INEXIT)) != 0
+        }
         return errno == ESRCH
     }
 
@@ -89,7 +92,8 @@ enum ProcessTable {
     static func parse(_ reply: [UInt8]) -> ProcessArguments {
         guard reply.count > MemoryLayout<Int32>.size else { return .unreadable }
         let argc = reply.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 0, as: Int32.self)) }
-        guard argc >= 0, argc < 4096 else { return .unreadable }
+        // Every argument takes at least its NUL, so a reply can hold no more arguments than bytes.
+        guard argc >= 0, argc <= reply.count else { return .unreadable }
         var index = MemoryLayout<Int32>.size
         let pathStart = index
         while index < reply.count, reply[index] != 0 { index += 1 }

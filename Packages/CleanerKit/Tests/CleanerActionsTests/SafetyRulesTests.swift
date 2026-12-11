@@ -619,6 +619,24 @@ struct SafetyRulesTests {
         }
     }
 
+    @Test(arguments: bundleExtensions)
+    func rule13_aWholeBundleInTheTrashMayGoWithTheTrashRuleOnly(ext: String) async throws {
+        try await withHarness { h in
+            let trash = try h.tree.addDirectory("home/.Trash")
+            let inner = try h.tree.addFile("home/.Trash/Foo.\(ext)/Contents/x.bin")
+            try h.tree.addFile("home/.Trash/Foo.\(ext)/Contents/Info.plist")
+            let bundle = h.tree.url(for: "home/.Trash/Foo.\(ext)")
+            let context = h.context(roots: [trash])
+            let trashRule = h.rule(id: "trash.user")
+
+            #expect(try await h.verdict(for: bundle, scanRoot: trash, rule: trashRule, context: context).isAllowed)
+            #expect(
+                try await h.verdict(for: inner, scanRoot: trash, rule: trashRule, context: context)
+                    == .deny(.insideBundle))
+            #expect(try await h.verdict(for: bundle, scanRoot: trash, context: context) == .deny(.insideBundle))
+        }
+    }
+
     @Test(arguments: [
         "Contents/Info.plist", "Info.plist", "Contents/_CodeSignature/CodeResources",
     ])

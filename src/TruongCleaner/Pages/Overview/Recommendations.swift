@@ -65,8 +65,20 @@ enum RecommendationBuilder {
                 buttonLabel: "Show Smart Clean",
                 action: .open(.smartClean)
             ))
-        case .idle, .finished:
-            // Nothing measured, or the results are out of date after a clean.
+        case .finished:
+            // The clean's result sheet is still waiting on the Smart Clean page; a new scan would discard it.
+            rows.append(Recommendation(
+                id: "smartClean.finished",
+                symbol: Page.smartClean.symbol,
+                color: Page.smartClean.color,
+                text: "Smart Clean finished",
+                spokenText: "Smart Clean finished",
+                buttonTitle: "Show",
+                buttonLabel: "Show Smart Clean",
+                action: .open(.smartClean)
+            ))
+        case .idle:
+            // Nothing measured yet, or the last results were dismissed.
             rows.append(Recommendation(
                 id: "smartClean.scan",
                 symbol: Page.smartClean.symbol,

@@ -24,13 +24,25 @@ nonisolated struct ReleaseInfo: Equatable, Sendable {
     var buildNumber: Int { tagNumber + Self.bundleVersionOffset }
 }
 
-/// Reads the GitHub "latest release" JSON. Pure, so it needs no network to check.
+/// Reads the GitHub releases JSON. Pure, so it needs no network to check.
 nonisolated enum ReleaseParser {
     private nonisolated struct Payload: Decodable {
         let tag_name: String
         let name: String?
         let html_url: String
         let assets: [Asset]?
+        let draft: Bool?
+        let prerelease: Bool?
+    }
+
+    /// One entry of the release list. An entry that does not decode is kept as `nil`, so one odd
+    /// release does not hide the others.
+    private nonisolated struct ListEntry: Decodable {
+        let payload: Payload?
+
+        init(from decoder: any Decoder) throws {
+            payload = try? Payload(from: decoder)
+        }
     }
 
     private nonisolated struct Asset: Decodable {
@@ -38,11 +50,28 @@ nonisolated enum ReleaseParser {
         let browser_download_url: String
     }
 
-    /// Returns the release, or `nil` when the JSON is malformed, the tag is not `build-N`, or the
-    /// page is not an https github.com URL (the app only ever opens that).
-    static func parse(_ data: Data) -> ReleaseInfo? {
-        guard let payload = try? JSONDecoder().decode(Payload.self, from: data),
-              payload.tag_name.hasPrefix("build-"),
+    /// Reads the release list (`/releases`). Drafts, prereleases, entries whose tag is not `build-N`
+    /// and entries whose page is not an https github.com URL (the app only ever opens that) are left
+    /// out. Returns `nil` only when the JSON is not a list at all.
+    static func parseList(_ data: Data) -> [ReleaseInfo]? {
+        guard let entries = try? JSONDecoder().decode([ListEntry].self, from: data) else { return nil }
+        return entries.compactMap { entry in
+            guard let payload = entry.payload, payload.draft != true, payload.prerelease != true else { return nil }
+            return release(from: payload)
+        }
+    }
+
+    /// Among the releases newer than the running app, the newest one with a signature; when none
+    /// newer is signed, the newest newer one (shown as "not signed yet"). `nil` when none is newer.
+    static func best(of releases: [ReleaseInfo], newerThan runningBundleVersion: String?) -> ReleaseInfo? {
+        let newer = releases
+            .filter { isNewer($0, than: runningBundleVersion) }
+            .sorted { $0.tagNumber > $1.tagNumber }
+        return newer.first(where: { $0.assets?.signature != nil }) ?? newer.first
+    }
+
+    private static func release(from payload: Payload) -> ReleaseInfo? {
+        guard payload.tag_name.hasPrefix("build-"),
               let number = Int(payload.tag_name.dropFirst("build-".count)),
               number >= 0,
               let url = URL(string: payload.html_url),
@@ -67,7 +96,8 @@ nonisolated enum ReleaseParser {
     }
 }
 
-/// Asks GitHub once a day whether a newer build exists. The only network request in the app
+/// Asks GitHub once a day (hourly while the newest build waits for its signature) whether a newer
+/// build exists. The only network request in the app
 /// (REQ-DIST-05).
 @Observable @MainActor
 final class UpdateChecker {
@@ -93,11 +123,16 @@ final class UpdateChecker {
         case failed
     }
 
-    static let endpoint = URL(string: "https://api.github.com/repos/iant4093/TruongCleaner/releases/latest")
+    /// The newest releases. CI publishes every build unsigned and the owner signs it later, so the
+    /// app looks past the newest build for a signed one instead of reading only the latest.
+    static let endpoint = URL(string: "https://api.github.com/repos/iant4093/TruongCleaner/releases?per_page=15")
     static let installCommand =
         "curl -fsSL https://github.com/iant4093/TruongCleaner/releases/latest/download/install.sh | sh"
     static let minimumInterval: TimeInterval = 24 * 60 * 60
+    /// Between checks while the newest build found has no signature yet.
+    static let unsignedInterval: TimeInterval = 60 * 60
     static let lastCheckedKey = "updateLastChecked"
+    static let waitingForSignatureKey = "updateWaitingForSignature"
     static let dismissedBuildKey = "updateDismissedBuild"
 
     private nonisolated static let log = Logger(subsystem: "com.iant4093.TruongCleaner", category: "updates")
@@ -124,6 +159,9 @@ final class UpdateChecker {
     /// Why the running app cannot replace itself where it is, read off the main actor when a release is found.
     private var locationBlocker: UpdateError?
     private var dismissedBuild: Int
+    /// True when the last check found a newer build that is not signed yet. Kept across launches so
+    /// the shorter interval still applies after a restart.
+    private var waitingForSignature: Bool
     private var installTask: Task<Void, Never>?
 
     @ObservationIgnored private let settings: SettingsStore
@@ -148,12 +186,15 @@ final class UpdateChecker {
         self.runningVersion = runningVersion
         self.lastChecked = defaults.object(forKey: Self.lastCheckedKey) as? Date
         self.dismissedBuild = defaults.integer(forKey: Self.dismissedBuildKey)
+        self.waitingForSignature = defaults.bool(forKey: Self.waitingForSignatureKey)
     }
 
-    /// Checks now when the toggle is on and the last check is older than 24 hours.
+    /// Checks now when the toggle is on and the last check is older than 24 hours (one hour while
+    /// the newest build found waits for its signature).
     func checkIfDue() async {
         guard settings.checksForUpdatesAutomatically else { return }
-        if let lastChecked, Date.now.timeIntervalSince(lastChecked) < Self.minimumInterval,
+        let interval = waitingForSignature ? Self.unsignedInterval : Self.minimumInterval
+        if let lastChecked, Date.now.timeIntervalSince(lastChecked) < interval,
            lastChecked <= Date.now { return }
         await check(manual: false)
     }
@@ -180,11 +221,12 @@ final class UpdateChecker {
         return "Version \(version) (build \(build))"
     }
 
-    /// Shown when the newest release has no signature file yet.
+    /// Shown when no newer release has a signature file yet.
     static let unsignedMessage = "Not signed yet. Check again later."
 
-    /// True when the newest release has its update files but no `SHA256SUMS.sig`. The app only
-    /// installs signed updates, so Install Update is hidden until the signature is published.
+    /// True when the release found has its update files but no `SHA256SUMS.sig` (no newer release
+    /// is signed yet). The app only installs signed updates, so Install Update is hidden until a
+    /// signature is published.
     var latestIsUnsigned: Bool {
         guard let assets = latest?.assets else { return false }
         return assets.signature == nil
@@ -334,7 +376,7 @@ final class UpdateChecker {
         defer { isChecking = false }
         if manual { manualResult = nil }
 
-        let release = await Self.fetchLatest(endpoint)
+        let releases = await Self.fetchReleases(endpoint)
         // A cancelled request says nothing about GitHub, so it does not count as an attempt.
         guard !Task.isCancelled else { return }
         // The attempt counts toward the daily limit even when it failed.
@@ -342,11 +384,11 @@ final class UpdateChecker {
         lastChecked = now
         defaults.set(now, forKey: Self.lastCheckedKey)
 
-        guard let release else {
+        guard let releases else {
             if manual { manualResult = .failed }
             return
         }
-        if ReleaseParser.isNewer(release, than: runningVersion) {
+        if let release = ReleaseParser.best(of: releases, newerThan: runningVersion) {
             locationBlocker = await Self.readLocationBlocker()
             latest = release
             if manual { manualResult = .available(release.buildNumber) }
@@ -354,11 +396,13 @@ final class UpdateChecker {
             latest = nil
             if manual { manualResult = .upToDate }
         }
+        waitingForSignature = latestIsUnsigned
+        defaults.set(waitingForSignature, forKey: Self.waitingForSignatureKey)
     }
 
     /// One GET with an ephemeral session: no cookies, no cache, 10 s timeout. Returns `nil` on any failure.
     @concurrent
-    private static func fetchLatest(_ endpoint: URL) async -> ReleaseInfo? {
+    private static func fetchReleases(_ endpoint: URL) async -> [ReleaseInfo]? {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -380,11 +424,11 @@ final class UpdateChecker {
                 log.info("Update check: unexpected response")
                 return nil
             }
-            guard let release = ReleaseParser.parse(data) else {
-                log.info("Update check: could not read the release")
+            guard let releases = ReleaseParser.parseList(data) else {
+                log.info("Update check: could not read the releases")
                 return nil
             }
-            return release
+            return releases
         } catch {
             log.info("Update check failed: \(error.localizedDescription, privacy: .public)")
             return nil

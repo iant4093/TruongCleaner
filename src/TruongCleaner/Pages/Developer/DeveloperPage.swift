@@ -17,15 +17,13 @@ struct DeveloperPage: View {
     var body: some View {
         Form {
             headerSection
-            if case .scanning(let progress) = model.files.state {
+            if model.files.isScanning {
                 Section {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
                             .accessibilityLabel("Scanning")
-                        Text("\(progress.files.formatted()) files checked")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        ScanFilesText(model: model.files)
                     }
                 }
             }
@@ -91,9 +89,13 @@ struct DeveloperPage: View {
         case .idle: "Scan to see what Xcode and your tools are keeping. Safe items are selected for you."
         case .scanning: "Scanning…"
         case .results, .cleaning, .finished:
-            model.files.scanWasPartial
-                ? "The scan stopped early. These are the items found so far."
-                : "Safe items are selected. Review items are not."
+            if model.files.scanWasStopped {
+                "The scan stopped early. These are the items found so far."
+            } else if model.files.scanWasPartial {
+                "Some folders could not be read completely, so sizes may be low."
+            } else {
+                "Safe items are selected. Review items are not."
+            }
         }
     }
 
@@ -137,10 +139,10 @@ struct DeveloperPage: View {
 
     @ViewBuilder
     private var bottomBar: some View {
-        if case .cleaning(let progress) = model.files.state {
-            CleanProgressBar(done: progress?.done ?? 0, total: progress?.total ?? 0)
-        } else if case .cleaning(let progress) = model.projects.state {
-            CleanProgressBar(done: progress?.done ?? 0, total: progress?.total ?? 0)
+        if model.files.isCleaning {
+            SmartCleanProgressBar(model: model.files)
+        } else if model.projects.isCleaning {
+            SmartCleanProgressBar(model: model.projects)
         } else if case .results = model.files.state,
                   model.files.sections.contains(where: { !$0.selectableRows.isEmpty }) {
             CleanBar(

@@ -14,7 +14,8 @@ nonisolated struct TrashSnapshot: Sendable {
     let findings: [Finding]
     /// Allocated bytes of everything that could be read.
     let allocatedBytes: Int64
-    /// True when macOS refused to open the Trash or a folder in it.
+    /// True when macOS refused to open the Trash itself. A folder inside it that cannot be read does not
+    /// count: emptying still works, and the safety gate checks each item again.
     let needsAccess: Bool
     /// True when the scan was stopped early.
     let partial: Bool
@@ -51,20 +52,28 @@ nonisolated enum TrashWork {
             return nil
         }
         let root = environment.home.resolvingSymlinksInPath().appending(path: ".Trash", directoryHint: .isDirectory)
+        // Only the Trash (or a folder above it) being closed means Full Disk Access is missing.
+        let rootPath = root.standardizedFileURL.path
+        let trashDenied = result.needsAccess.contains { url in
+            let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+            return path == rootPath || rootPath.hasPrefix(path.hasSuffix("/") ? path : path + "/")
+        }
         return TrashSnapshot(
             rule: rule,
             expandedRoots: [root],
             findings: result.findings,
             allocatedBytes: result.measuredBytes,
-            needsAccess: !result.needsAccess.isEmpty,
+            needsAccess: trashDenied,
             partial: result.partial
         )
     }
 
-    /// Items from history that are waiting in the Trash. Nil when history cannot be read.
+    /// Items from history that are still waiting in the Trash. Nil when history cannot be read.
     @concurrent
     static func ourItems(history: HistoryStore) async -> OurTrashItems? {
-        guard let items = try? await history.trashedItems() else { return nil }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let service = UndoService(trash: Services.trashLocations(home: home))
+        guard let items = try? await service.itemsStillInTrash(history: history) else { return nil }
         return OurTrashItems(count: items.count, bytes: items.reduce(0) { $0 + $1.item.privateBytes })
     }
 
@@ -187,6 +196,20 @@ final class TrashModel {
     }
 
     // MARK: Actions
+
+    /// Reads the Trash again, then opens the first Empty Trash question if emptying is still possible, so
+    /// the question names what is in the Trash now.
+    func askToEmpty() async {
+        guard emptyDisabledReason == nil else { return }
+        // Shows "Reading the Trash…" and keeps the button off until the new reading is in.
+        state = .loading
+        await refresh()
+        if case .loading = state {
+            state = .failed("The Trash could not be read.")
+        }
+        guard emptyDisabledReason == nil else { return }
+        confirmation = .emptyFirst
+    }
 
     /// Deletes for good the items TruongCleaner moved to the Trash.
     func freeSpaceNow() async {

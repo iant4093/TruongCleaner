@@ -13,7 +13,9 @@ struct OwnerCommandTableTests {
     }
 
     private static let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
-    private static let pnpm = ["/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm"]
+    private static let pnpm = [
+        "/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm", NSHomeDirectory() + "/Library/pnpm/pnpm",
+    ]
     private static let go = ["/opt/homebrew/bin/go", "/usr/local/go/bin/go"]
     private static let docker = ["/usr/local/bin/docker", "/opt/homebrew/bin/docker"]
 

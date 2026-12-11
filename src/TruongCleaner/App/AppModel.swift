@@ -170,6 +170,8 @@ final class AppModel {
         if hasProbedAccess, state == .granted, previous != .granted {
             smartClean.noteAccessGranted()
             systemData.noteAccessGranted()
+            // Folders that were refused before can now be measured.
+            categories.markStale()
         }
         hasProbedAccess = true
     }

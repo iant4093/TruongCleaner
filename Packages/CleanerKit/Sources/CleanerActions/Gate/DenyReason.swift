@@ -69,9 +69,17 @@ public enum DenyReason: Sendable, Codable, Hashable {
         case .editedAfterDownload: "A file in it was changed after it was downloaded"
         case .trackedByGit: "Tracked by git, so it was left alone"
         case .notAppleInstaller: "Not an Apple-signed macOS installer"
+        case .probeFailed(DenyReason.historyUnavailableDetail):
+            "History could not be saved (is the disk full?), so it was kept"
+        case .probeFailed(DenyReason.cancelledDetail): "The clean was stopped first, so it was kept"
         case .probeFailed: "A safety check failed, so it was kept"
         }
     }
+
+    /// `probeFailed` detail of an item left alone because history could not be written.
+    static let historyUnavailableDetail = "history unavailable"
+    /// `probeFailed` detail of an item left alone because the clean was stopped.
+    static let cancelledDetail = "cancelled"
 
     private static func message(for reason: ProtectedReason) -> String {
         switch reason {
