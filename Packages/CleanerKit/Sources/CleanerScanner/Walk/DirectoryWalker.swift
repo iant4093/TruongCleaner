@@ -12,6 +12,15 @@ private let vnodeSymlink: UInt32 = 5
 private let directoryIsMountPoint: UInt32 = 0x0000_0001  // DIR_MNTSTATUS_MNTPOINT
 private let directoryIsAutomountTrigger: UInt32 = 0x0000_0002  // DIR_MNTSTATUS_TRIGGER
 
+// SF_DATALESS from <sys/stat.h>: a cloud placeholder (iCloud Drive, File Provider) with no local contents.
+private let entryIsDataless: UInt32 = 0x4000_0000
+
+// From <sys/resource.h>: IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD and
+// IOPOL_MATERIALIZE_DATALESS_FILES_OFF. Literals so the build does not depend on how Swift imports them.
+private let iopolTypeMaterializeDataless: Int32 = 3
+private let iopolScopeThread: Int32 = 1
+private let iopolMaterializeDatalessOff: Int32 = 1
+
 /// Counts kept per worker and merged at the end.
 struct WalkCounters: Sendable {
     var files = 0
@@ -64,6 +73,8 @@ struct WalkContext: Sendable {
     let descent: DescentFilter?
     /// Where a worker asks for more threads. nil when the walk has a fixed set of threads.
     let extras: ExtraWorkers?
+    /// The thread budget the walk shares, or nil. An extra thread leaves when another walk waits for one.
+    let budget: WorkerBudget?
 }
 
 /// A directory being walked depth-first. `names` holds its subdirectory names, NUL terminated.
@@ -182,14 +193,20 @@ struct DirectoryWalker {
         self.top = TopFiles(capacity: context.topFilesCapacity)
     }
 
-    /// Worker body: take directories off the shared queue until the walk ends.
-    static func work(context: WalkContext) -> WorkerOutput {
+    /// Worker body: take directories off the shared queue until the walk ends. An extra thread (one the
+    /// walk took from the budget while running) also leaves when another walk is waiting for a thread;
+    /// the walk's own threads finish the queue.
+    static func work(context: WalkContext, isExtra: Bool) -> WorkerOutput {
+        // Backstop for the dataless skip in `parse`: this thread never makes macOS fetch cloud
+        // contents. A failure only loses the backstop, so the result is not checked.
+        _ = setiopolicy_np(iopolTypeMaterializeDataless, iopolScopeThread, iopolMaterializeDatalessOff)
         let buffer = UnsafeMutableRawPointer.allocate(byteCount: bulkBufferSize, alignment: 16)
         defer { buffer.deallocate() }
         var walker = DirectoryWalker(context: context, buffer: buffer)
         while let job = context.queue.pop() {
             walker.walk(job)
             context.queue.done()
+            if isExtra, context.budget?.extraShouldYield == true { break }
         }
         return WorkerOutput(counters: walker.counters, top: walker.top)
     }
@@ -282,7 +299,8 @@ struct DirectoryWalker {
                 // The folder exists but is closed to us: its size is unknown, not zero.
                 context.denied.record { makeURL(fromPath: path, isDirectory: true) }
                 _ = register(pending, path: path, parent: &parent, keepsNode: keepsNode)
-            } else {
+            } else if !Self.vanished(openError) {
+                // A folder another app removed after it was listed holds nothing to count.
                 counters.otherErrors += 1
             }
             return nil
@@ -357,7 +375,7 @@ struct DirectoryWalker {
                 if code == EINTR { continue }
                 if code == EPERM || code == EACCES {
                     context.denied.record { makeURL(fromPath: frame.path, isDirectory: true) }
-                } else {
+                } else if !Self.vanished(code) {
                     counters.otherErrors += 1
                 }
                 break
@@ -474,6 +492,12 @@ struct DirectoryWalker {
                 counters.crossVolumeSkipped += 1
                 return
             }
+            if flags & entryIsDataless != 0 {
+                // A cloud placeholder folder has no local bytes, and listing it makes macOS fetch the listing
+                // over the network, which can stall the walk. Only its date counts towards the folder above.
+                frame.totals.note(time: modified)
+                return
+            }
             frame.directories.append(
                 PendingDirectory(nameOffset: frame.names.count, id: id, flags: flags, modified: modified))
             frame.names.append(contentsOf: UnsafeBufferPointer(start: name, count: strnlen(name, nameBytes)))
@@ -548,6 +572,13 @@ struct DirectoryWalker {
         }
     }
 
+    /// Whether an error only says the entry was removed (or replaced) after it was listed. Busy
+    /// folders such as the temporary folder change while they are walked; such an entry has no size
+    /// or date to lose, so it does not make the result incomplete.
+    static func vanished(_ code: Int32) -> Bool {
+        code == ENOENT || code == ENOTDIR
+    }
+
     /// An entry that came back with `ATTR_CMN_ERROR`. Permission errors are reported as denied, never as size 0.
     private mutating func parseFailedEntry(
         _ reader: inout EntryReader, common: UInt32, entry: UnsafeRawPointer, length: Int, frame: Frame
@@ -558,7 +589,7 @@ struct DirectoryWalker {
             return
         }
         guard failed.code == EPERM || failed.code == EACCES else {
-            counters.otherErrors += 1
+            if !Self.vanished(failed.code) { counters.otherErrors += 1 }
             return
         }
         let path = appendComponent(to: frame.path, name: failed.name, maxLength: failed.nameBytes)

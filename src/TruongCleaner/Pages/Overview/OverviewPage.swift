@@ -49,6 +49,8 @@ struct OverviewPage: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             await model.refreshIfNeeded()
+            // Sizes measured before a clean are out of date; measure again since the user asked once.
+            if appModel.categories.shouldMeasureAgain { appModel.categories.start(force: false) }
         }
     }
 
@@ -142,14 +144,22 @@ struct OverviewPage: View {
                     .accessibilityHint("Measures apps, documents, caches and developer files. Takes about 20 seconds.")
             }
             .font(.callout)
-        } else if let totals = categories.totals, totals.totalNeedsAccess > 0 {
-            Label(
-                "Some folders need Full Disk Access, so their sizes are missing from the bar. "
-                    + "Their size is counted in System Data.",
-                systemImage: "lock.fill"
-            )
+        } else if let totals = categories.totals {
+            HStack(spacing: 8) {
+                if totals.totalNeedsAccess > 0 {
+                    Label(
+                        "Some folders need Full Disk Access, so their sizes are missing from the bar. "
+                            + "Their size is counted in System Data.",
+                        systemImage: "lock.fill"
+                    )
+                    .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Button("Measure Again") { categories.start(force: true) }
+                    .controlSize(.small)
+                    .accessibilityHint("Measures apps, documents, caches and developer files again. Takes about 20 seconds.")
+            }
             .font(.callout)
-            .foregroundStyle(.secondary)
         }
     }
 

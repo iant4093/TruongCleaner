@@ -35,12 +35,12 @@ final class SmartCleanModel {
     enum State {
         /// Nothing scanned yet, or the last results were dismissed.
         case idle
-        /// A scan is running.
-        case scanning(ScanProgress)
+        /// A scan is running. Its counts are in ``SmartCleanModel/scanProgress``.
+        case scanning
         /// A scan finished (or was stopped) and the user is reviewing.
         case results
-        /// A clean is running. `nil` until the first item.
-        case cleaning(CleanProgress?)
+        /// A clean is running. Its counts are in ``SmartCleanModel/cleanProgress``.
+        case cleaning
         /// A clean finished.
         case finished(CleanReport)
     }
@@ -52,6 +52,13 @@ final class SmartCleanModel {
 
     private(set) var state: State = .idle
 
+    /// Files and bytes counted by the running scan. Kept apart from ``state`` because it changes ten
+    /// times a second: only the small views that show it are drawn again.
+    private(set) var scanProgress = ScanProgress()
+
+    /// Progress of the running clean. `nil` until the first item. Kept apart from ``state`` for the same reason.
+    private(set) var cleanProgress: CleanProgress?
+
     /// A short explanation of why a scan or clean did not start, or `nil`.
     private(set) var notice: String?
 
@@ -60,6 +67,9 @@ final class SmartCleanModel {
 
     /// True when the scan was stopped or a root could not be fully read. Sizes may be too low.
     private(set) var scanWasPartial = false
+
+    /// True when the user stopped the scan on screen.
+    private(set) var scanWasStopped = false
 
     /// How long the last scan took.
     private(set) var scanDuration: Duration?
@@ -243,7 +253,8 @@ final class SmartCleanModel {
         guard canScan else { return }
         notice = nil
         resetResults()
-        state = .scanning(ScanProgress())
+        scanProgress = ScanProgress()
+        state = .scanning
         scanTask = Task { await runScan() }
     }
 
@@ -313,7 +324,7 @@ final class SmartCleanModel {
             case .ruleStarted:
                 break
             case .progress(let files, let bytes):
-                if case .scanning = state { state = .scanning(ScanProgress(files: files, allocatedBytes: bytes)) }
+                if case .scanning = state { scanProgress = ScanProgress(files: files, allocatedBytes: bytes) }
             case .ruleFinished(let result):
                 guard let rule = rulesByID[result.ruleID] else { continue }
                 let row = SmartCleanRow(rule: rule, result: result)
@@ -328,6 +339,8 @@ final class SmartCleanModel {
         scanDuration = report?.duration
         // Cancelled, or the stream ended early: what we have is incomplete.
         scanWasPartial = report?.partial ?? true
+        // Only ``stopScan()`` cancels this task.
+        scanWasStopped = Task.isCancelled
         revision += 1
         state = .results
     }
@@ -338,6 +351,7 @@ final class SmartCleanModel {
         selectedRuleIDs = []
         scanRules = []
         scanWasPartial = false
+        scanWasStopped = false
         scanDuration = nil
         accessChangedSinceScan = false
         followUpNotes = []
@@ -383,7 +397,8 @@ final class SmartCleanModel {
     private func startClean(_ inputs: [CleanInput], mode: DeleteMode, permanentConfirmed: Bool) {
         guard !inputs.isEmpty else { return }
         notice = nil
-        state = .cleaning(nil)
+        cleanProgress = nil
+        state = .cleaning
         cleanTask = Task { await runClean(inputs, mode: mode, permanentConfirmed: permanentConfirmed) }
     }
 
@@ -402,7 +417,7 @@ final class SmartCleanModel {
             of: CleanProgress.self, bufferingPolicy: .bufferingNewest(1))
         let reader = Task {
             for await progress in stream {
-                self.state = .cleaning(progress)
+                self.cleanProgress = progress
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }

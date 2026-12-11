@@ -14,7 +14,7 @@ struct GlobPruneTests {
         // `.next/cache` is two levels, so it is not named: a folder called `cache` elsewhere stays unpruned.
         #expect(prune.names == [
             "node_modules", ".build", "deriveddata", "target", "build", ".venv", "__pycache__", "pods",
-            ".gradle", ".dart_tool",
+            ".gradle", ".dart_tool", ".git",
         ])
         #expect(prune.keepNames == [".git"])
     }

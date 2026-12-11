@@ -141,7 +141,7 @@ public enum LargeFileFinder {
         var partial = false
         var mayBeMissing = false
 
-        for root in query.roots {
+        for root in outermostRoots(query.roots) {
             if Task.isCancelled {
                 partial = true
                 break
@@ -201,5 +201,34 @@ public enum LargeFileFinder {
         return LargeFileReport(
             files: matches, needsAccess: needsAccess, skippedRoots: skippedRoots,
             partial: partial, mayBeMissingFiles: mayBeMissing)
+    }
+
+    /// Drops roots that lie inside another root, and repeats of a root, so no folder is walked twice.
+    ///
+    /// Only roots on the same device are compared: a walk never crosses into another volume, so a volume
+    /// mounted inside another root is still walked on its own. A root that cannot be read is kept, so the
+    /// walk reports it.
+    static func outermostRoots(_ roots: [URL]) -> [URL] {
+        let keyed = roots.map { root -> (url: URL, path: String, device: dev_t?) in
+            let path = root.standardizedFileURL.path
+            var info = stat()
+            let device: dev_t? = lstat(path, &info) == 0 ? info.st_dev : nil
+            return (root, path.hasSuffix("/") ? path : path + "/", device)
+        }
+        var kept: [URL] = []
+        for (index, item) in keyed.enumerated() {
+            guard let device = item.device else {
+                kept.append(item.url)
+                continue
+            }
+            let covered = keyed.indices.contains { other in
+                guard other != index, keyed[other].device == device else { return false }
+                // Of two equal roots the first is kept.
+                if keyed[other].path == item.path { return other < index }
+                return item.path.hasPrefix(keyed[other].path)
+            }
+            if !covered { kept.append(item.url) }
+        }
+        return kept
     }
 }

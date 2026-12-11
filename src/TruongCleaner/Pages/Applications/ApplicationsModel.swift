@@ -235,15 +235,21 @@ final class ApplicationsModel {
 
     // MARK: Inventory
 
-    /// Reads the application folders again and measures the apps. Does nothing while an uninstall runs.
+    /// Reads the application folders again and measures every app. Does nothing while an uninstall runs.
     func reload() {
+        reload(keepingSizes: false)
+    }
+
+    /// Reads the application folders again. With `keepingSizes`, apps still in the list keep the size
+    /// already measured and only the others are measured.
+    private func reload(keepingSizes: Bool) {
         guard !isCleaning else { return }
         loadTask?.cancel()
         notice = nil
         isLoading = true
         let token = UUID()
         loadToken = token
-        loadTask = Task { await runLoad(token: token) }
+        loadTask = Task { await runLoad(token: token, keepingSizes: keepingSizes) }
     }
 
     /// Stops reading and measuring.
@@ -256,7 +262,7 @@ final class ApplicationsModel {
         if !hasLoaded, !isLoading { reload() }
     }
 
-    private func runLoad(token: UUID) async {
+    private func runLoad(token: UUID, keepingSizes: Bool) async {
         defer { if token == loadToken { loadTask = nil } }
         let context = Self.makeContext()
         let found = await AppInventory.scan(folders: context.applicationFolders)
@@ -267,7 +273,15 @@ final class ApplicationsModel {
         inventory = found
         inventoryIsComplete = found.isComplete
         let running = RunningBundleIDs.current()
-        rows = found.apps.map { ApplicationRow(facts: $0, refusal: Self.refusal(for: $0, running: running, context: context)) }
+        var knownSizes: [String: AppSize] = [:]
+        if keepingSizes {
+            // A size cut short by a stop has no bytes; measure that app again.
+            for row in rows { if let size = row.size, size.allocatedBytes != nil { knownSizes[row.id] = size } }
+        }
+        rows = found.apps.map {
+            ApplicationRow(
+                facts: $0, refusal: Self.refusal(for: $0, running: running, context: context), size: knownSizes[$0.id])
+        }
         isLoading = false
         hasLoaded = true
 
@@ -279,12 +293,14 @@ final class ApplicationsModel {
         await measureSizes(token: token)
     }
 
-    /// Measures every app a few at a time. Results reach the list at most ten times a second.
+    /// Measures every app that has no size yet, a few at a time. Results reach the list at most ten
+    /// times a second.
     private func measureSizes(token: UUID) async {
         isMeasuring = true
         defer { if token == loadToken { isMeasuring = false } }
         let sizer = self.sizer
-        let urls = rows.map(\.facts.url)
+        let urls = rows.filter { $0.size == nil }.map(\.facts.url)
+        guard !urls.isEmpty else { return }
         var pending: [String: AppSize] = [:]
         var lastFlush = ContinuousClock.now
 
@@ -305,7 +321,8 @@ final class ApplicationsModel {
                 if ContinuousClock.now - lastFlush >= .milliseconds(100) { flush() }
             }
         }
-        if !Task.isCancelled, token == loadToken { flush() }
+        // After a stop, cut-short sizes show as unknown and are measured again on the next load.
+        if token == loadToken { flush() }
     }
 
     /// Re-checks which apps are running, without reading any folder. Call when the app becomes active.
@@ -401,7 +418,10 @@ final class ApplicationsModel {
         guard !isCleaning, let url = urls.first(where: { $0.pathExtension.lowercased() == "app" }) else { return }
         if !hasLoaded {
             loadIfNeeded()
-            await loadTask?.value
+            // Wait for the list only, not for every app to be measured.
+            while isLoading {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
         }
         let id = AppFacts.id(for: url)
         if rows.contains(where: { $0.id == id }) {
@@ -522,7 +542,8 @@ final class ApplicationsModel {
         extraRow = nil
         detail = .none
         checkedIDs = []
-        reload()
+        // Only the uninstalled app changed: keep the sizes of the others.
+        reload(keepingSizes: true)
     }
 
     /// Moves one item back from the Trash to where it was.

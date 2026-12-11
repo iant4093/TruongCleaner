@@ -112,6 +112,7 @@ struct CatalogTests {
             #expect(rule.depth >= 1, "\(rule.id) depth")
 
             let walksNothing = CatalogFixture.isOwnerCommand(rule) || isComputed(rule)
+                || CatalogFixture.rootlessRuleIDs.contains(rule.id)
             if walksNothing {
                 #expect(rule.roots.isEmpty, "\(rule.id) walks nothing, so it has no roots")
             } else {

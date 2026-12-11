@@ -271,9 +271,8 @@ final class HistoryModel {
         } catch {
             guard !Task.isCancelled else { return }
             message = HistoryMessage(text: "The history file could not be read.", isError: true)
-            return
         }
-        await loadItems()
+        // The items of the selection are read by the page's `.task(id: selection)`.
     }
 
     /// Reads the items of the selected clean.

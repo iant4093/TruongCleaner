@@ -41,8 +41,11 @@ final class SystemDataModel {
     @ObservationIgnored private var lastLoad: ContinuousClock.Instant?
 
     /// Loads unless a recent load already exists. Call when the page appears.
+    ///
+    /// Category sizes marked out of date (after a clean, for example) count as no recent load.
     func loadIfNeeded(settings: SettingsStore) async {
-        if loadedInputs != nil, let lastLoad, lastLoad.duration(to: .now) < Self.minimumRefreshInterval {
+        if loadedInputs != nil, let lastLoad, lastLoad.duration(to: .now) < Self.minimumRefreshInterval,
+           !categories.isStale {
             return
         }
         await refresh(settings: settings, forceCategories: false)
@@ -86,7 +89,7 @@ final class SystemDataModel {
         async let results = Self.measure(request)
         async let volume = VolumeInfo.current()
         async let snapshots = Snapshots.list()
-        async let runtimes = Simulators.runtimes()
+        async let runtimes = Self.readRuntimes()
         async let swap = Self.readSwap()
         let inputs = await SystemDataInputs(
             rules: infoRules,
@@ -111,6 +114,16 @@ final class SystemDataModel {
             if case .ruleFinished(let result) = event { results[result.ruleID] = result }
         }
         return results
+    }
+
+    /// Lists simulator runtimes, but only on a Mac that has them. Without the developer tools, running
+    /// `xcrun` makes macOS offer to install them, so it is not run at all.
+    @concurrent
+    private static func readRuntimes() async -> Result<[SimulatorRuntime], ProbeError> {
+        guard FileManager.default.fileExists(atPath: "/Library/Developer/CoreSimulator") else {
+            return .failure(.toolMissing("xcrun"))
+        }
+        return await Simulators.runtimes()
     }
 
     @concurrent

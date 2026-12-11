@@ -59,6 +59,23 @@ struct ApplicationsPage: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refreshRunningState()
         }
+        // Another app quitting or opening while TruongCleaner stays in front changes what can be
+        // uninstalled, so the "quit it first" state follows it.
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+        ) { _ in
+            model.refreshRunningState()
+            // The running-apps list can lag the notification by a moment; look once more.
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                model.refreshRunningState()
+            }
+        }
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)
+        ) { _ in
+            model.refreshRunningState()
+        }
         .confirmationDialog(
             confirmTitle, isPresented: $showConfirm, titleVisibility: .visible
         ) {

@@ -145,6 +145,11 @@ public enum ProtectedList {
         ProtectedEntry("**/pypoetry/virtualenvs/**", .liveStore),
         ProtectedEntry("**/pnpm/dlx/**", .liveStore),
         ProtectedEntry("**/renv/**", .liveStore),
+        // The folders that hold the stores above. `user.caches` offers each child of
+        // `~/Library/Caches` whole, which would take the live store inside with it.
+        ProtectedEntry("~/Library/Caches/pypoetry", .liveStore),
+        ProtectedEntry("~/Library/Caches/org.R-project.R", .liveStore),
+        ProtectedEntry("~/Library/Caches/pnpm", .liveStore),
         ProtectedEntry("**/llama.cpp/**", .liveStore),
         ProtectedEntry("**/ms-playwright/**", .liveStore),
         ProtectedEntry("~/.yarn/berry/cache/**", .liveStore),

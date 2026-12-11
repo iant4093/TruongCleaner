@@ -99,11 +99,17 @@ enum ScanRun {
             emit: emit)
         await withTaskGroup(of: (Int, RootOutcome).self) { group in
             var inFlight = 0
+            // True while this scan has nothing running and waits for a thread of a shared budget.
+            var waiting = false
             while true {
                 while inFlight < limits.roots, !Task.isCancelled, plan.hasQueuedUnits {
                     // The walk's first thread comes from the budget; the group never starts more walks
                     // than it has threads for.
                     if let budget, !budget.tryStartLane() { break }
+                    if waiting {
+                        budget?.endWaiting()
+                        waiting = false
+                    }
                     guard let unit = plan.nextUnit() else {
                         budget?.endLane()
                         break
@@ -120,7 +126,12 @@ enum ScanRun {
                 guard inFlight > 0, let (ruleIndex, outcome) = await group.next() else {
                     // A budget shared with other walks can be full while none of ours runs. Wait for a
                     // thread instead of ending the scan with roots unwalked.
-                    if inFlight == 0, budget != nil, plan.hasQueuedUnits, !Task.isCancelled {
+                    if inFlight == 0, let budget, plan.hasQueuedUnits, !Task.isCancelled {
+                        // Other walks give back their extra threads while this scan waits.
+                        if !waiting {
+                            budget.beginWaiting()
+                            waiting = true
+                        }
                         try? await Task.sleep(for: .milliseconds(10))
                         continue
                     }
@@ -132,6 +143,7 @@ enum ScanRun {
                 budget?.endLane()
                 plan.absorb(outcome, forRule: ruleIndex)
             }
+            if waiting { budget?.endWaiting() }
         }
         idle.set(0)
         plan.abandonUnfinished()

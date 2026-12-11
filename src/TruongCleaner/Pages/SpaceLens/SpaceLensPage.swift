@@ -47,7 +47,7 @@ struct SpaceLensPage: View {
     private var subtitle: String {
         switch model.state {
         case .ready(let tree):
-            "“\(tree.root.name)” uses about \(ByteFormatter.string(tree.root.bytes)) on disk."
+            "“\(SpaceLensModel.displayName(of: tree))” uses about \(ByteFormatter.string(tree.root.bytes)) on disk."
         default:
             Page.spaceLens.subtitle
         }
@@ -78,7 +78,7 @@ struct SpaceLensPage: View {
         switch model.state {
         case .idle:
             ContentUnavailableView {
-                Label("Scan “\(model.current.lastPathComponent)”", systemImage: Page.spaceLens.symbol)
+                Label("Scan “\(SpaceLensModel.displayName(of: model.current))”", systemImage: Page.spaceLens.symbol)
             } description: {
                 Text("See which folders and files take the most space.")
             } actions: {
@@ -143,7 +143,7 @@ private struct BreadcrumbBar: View {
 
     @ViewBuilder
     private func crumb(_ url: URL, index: Int, isLast: Bool) -> some View {
-        let name = url.lastPathComponent.isEmpty ? "/" : url.lastPathComponent
+        let name = SpaceLensModel.displayName(of: url)
         if isLast {
             Text(name).fontWeight(.semibold)
         } else {
@@ -195,7 +195,7 @@ private struct LensResults: View {
             ContentUnavailableView(
                 "Nothing to Show",
                 systemImage: "folder",
-                description: Text("“\(tree.root.name)” has no files that use space, or none that can be read.")
+                description: Text("“\(SpaceLensModel.displayName(of: tree))” has no files that use space, or none that can be read.")
             )
         } else {
             ViewThatFits(in: .horizontal) {
@@ -267,7 +267,7 @@ private struct LensList: View {
             model.explore(url)
             return .handled
         }
-        .accessibilityLabel("Items in \(tree.root.name), largest first")
+        .accessibilityLabel("Items in \(SpaceLensModel.displayName(of: tree)), largest first")
     }
 
     private var selectedNode: LensNode? {

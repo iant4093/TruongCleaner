@@ -95,9 +95,9 @@ public struct Cleaner: Sendable {
             progress(CleanProgress(done: index, total: plan.items.count, current: item.finding.url))
             let outcome: ItemOutcome
             if !historyWorks {
-                outcome = .skipped(.probeFailed("history unavailable"))
+                outcome = .skipped(.probeFailed(DenyReason.historyUnavailableDetail))
             } else if Task.isCancelled {
-                outcome = .skipped(.probeFailed("cancelled"))
+                outcome = .skipped(.probeFailed(DenyReason.cancelledDetail))
             } else {
                 let openFiles = await snapshot.current()
                 outcome = await handle(item, in: plan, openFiles: openFiles)
@@ -221,8 +221,9 @@ public struct Cleaner: Sendable {
         }
     }
 
-    /// Longest the entry count may take.
-    private static let countLimit: Duration = .seconds(5)
+    /// Longest the entry count may take. Kept short: it runs before every permanent delete of a
+    /// folder, and only serves to describe a delete that fails partway.
+    private static let countLimit: Duration = .milliseconds(500)
 
     /// Number of entries in a folder (nil for a file, a link, or when the walk was cut short or failed).
     private static func entryCount(of url: URL) async -> Int? {
@@ -276,11 +277,13 @@ public struct Cleaner: Sendable {
 }
 
 /// Holds the open-files snapshot for a run and takes a new one after a number of items or a time.
+/// A snapshot that is not complete is used for one item only, so the next item gets a fresh look.
 private struct SnapshotKeeper {
     let source: Cleaner.OpenFilesSource
     let items: Int
     let time: Duration
     private var provider: (any OpenFilesProvider)?
+    private var reusable = false
     private var takenAt = ContinuousClock.now
     private var served = 0
 
@@ -292,12 +295,14 @@ private struct SnapshotKeeper {
 
     /// The snapshot to use for the next item.
     mutating func current() async -> any OpenFilesProvider {
-        if let provider, served < items, ContinuousClock.now - takenAt < time {
+        if let provider, reusable, served < items, ContinuousClock.now - takenAt < time {
             served += 1
             return provider
         }
         let fresh = await source()
         provider = fresh
+        // Other providers (the app's own, test fakes) say nothing about completeness and are kept as before.
+        reusable = (fresh as? OpenFilesSnapshot)?.isComplete ?? true
         takenAt = ContinuousClock.now
         served = 1
         return fresh

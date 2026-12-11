@@ -64,11 +64,13 @@ nonisolated enum SimulatorLoader {
     /// Why the lists could not be read, in plain words.
     enum Failure: Error, Sendable {
         case xcodeMissing
+        case noSimulators
         case unreadable
 
         var message: String {
             switch self {
             case .xcodeMissing: "Xcode is not installed, so there are no simulators."
+            case .noSimulators: "No simulators are installed."
             case .unreadable: "The simulator list could not be read."
             }
         }
@@ -77,6 +79,16 @@ nonisolated enum SimulatorLoader {
     /// Lists devices and runtimes without sizes. Device sizes are `measuring`.
     @concurrent
     static func list() async -> Result<SimulatorSnapshot, Failure> {
+        // Without the developer tools, running `xcrun` makes macOS offer to install them. A Mac that never
+        // had simulators has neither CoreSimulator folder, so nothing is run.
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = [
+            "/Library/Developer/CoreSimulator",
+            home.appending(path: "Library/Developer/CoreSimulator", directoryHint: .isDirectory).path,
+        ]
+        guard folders.contains(where: { FileManager.default.fileExists(atPath: $0) }) else {
+            return .failure(.noSimulators)
+        }
         async let devices = Simulators.devices()
         async let runtimes = Simulators.runtimes()
         let (deviceResult, runtimeResult) = await (devices, runtimes)

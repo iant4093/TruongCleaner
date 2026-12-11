@@ -99,21 +99,33 @@ public enum AppInventory {
     static func readFacts(at bundle: URL) -> (facts: AppFacts, complete: Bool) {
         var complete = true
         var facts = AppFacts(url: bundle)
+        var isWrapped = false
 
         switch SmallPlist.read(at: bundle.appending(path: "Contents/Info.plist"), limit: infoPlistLimit) {
         case .success(let plist):
-            facts.bundleID = plist["CFBundleIdentifier"] as? String
-            facts.name = plist["CFBundleName"] as? String
-            facts.displayName = plist["CFBundleDisplayName"] as? String
-            facts.executableName = plist["CFBundleExecutable"] as? String
-            facts.version = (plist["CFBundleShortVersionString"] as? String) ?? (plist["CFBundleVersion"] as? String)
+            apply(plist, to: &facts)
+        case .failure(.missing):
+            // An iPhone or iPad app on a Mac keeps its Info.plist in `Wrapper/<name>.app`.
+            if let plist = wrappedInfoPlist(in: bundle) {
+                apply(plist, to: &facts)
+                isWrapped = true
+            } else {
+                complete = false
+            }
         case .failure:
             complete = false
         }
 
-        let signing = AppSigning.read(bundle)
-        facts.teamID = signing.teamID
-        facts.signature = signing.signature
+        if isWrapped {
+            // The outer folder of a wrapped iPhone or iPad app is not a signed Mac bundle, and the inner
+            // app is signed by the App Store. Who made it is not read, so the uninstaller refuses it
+            // (`signatureUnknown`), while its ID and names still protect its files from other apps.
+            facts.signature = .unknown
+        } else {
+            let signing = AppSigning.read(bundle)
+            facts.teamID = signing.teamID
+            facts.signature = signing.signature
+        }
 
         var info = stat()
         let hasOwner = bundle.withUnsafeFileSystemRepresentation { pointer -> Bool in
@@ -128,6 +140,30 @@ public enum AppInventory {
             return access(pointer, W_OK) == 0
         }
         return (facts, complete)
+    }
+
+    private static func apply(_ plist: [String: Any], to facts: inout AppFacts) {
+        facts.bundleID = plist["CFBundleIdentifier"] as? String
+        facts.name = plist["CFBundleName"] as? String
+        facts.displayName = plist["CFBundleDisplayName"] as? String
+        facts.executableName = plist["CFBundleExecutable"] as? String
+        facts.version = (plist["CFBundleShortVersionString"] as? String) ?? (plist["CFBundleVersion"] as? String)
+    }
+
+    /// The `Info.plist` of a wrapped iPhone or iPad app: `Wrapper` holds exactly one `.app` folder
+    /// (links are not followed). Nil when the bundle is not laid out that way or the plist cannot be read.
+    private static func wrappedInfoPlist(in bundle: URL) -> [String: Any]? {
+        guard case .success(let wrapper) = FolderReader.read(bundle.appending(path: "Wrapper", directoryHint: .isDirectory))
+        else { return nil }
+        let inner = wrapper.entries.filter { entry in
+            guard let name = entry.name, entry.kind == .directory, !name.hasPrefix(".") else { return false }
+            return isApp(name)
+        }
+        guard inner.count == 1 else { return nil }
+        guard case .success(let plist) = SmallPlist.read(
+            at: inner[0].url.appending(path: "Info.plist"), limit: infoPlistLimit)
+        else { return nil }
+        return plist
     }
 
     /// The `.app` folders directly in `folder` and one level below it. Links are skipped.

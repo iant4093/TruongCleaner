@@ -72,9 +72,12 @@ private func openReadOnly(_ url: URL) throws -> Int32 {
 private func eventually(seconds: Double = 5, _ check: () async -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(seconds)
     while Date() < deadline {
+        // Owner answers are kept for a moment; forget them so every look is fresh.
+        ProcessOwnerMatcher.cache.removeAll()
         if await check() { return true }
         try? await Task.sleep(for: .milliseconds(50))
     }
+    ProcessOwnerMatcher.cache.removeAll()
     return await check()
 }
 
@@ -211,9 +214,12 @@ struct LivenessProviderTests {
         let item = URL(filePath: "/tmp/x")
 
         #expect(await eventually { await provider.state(of: .processName("sleep"), for: item) == .running })
-        // Whole-name match: a prefix or a different case is not the process.
-        #expect(await provider.state(of: .processName("slee"), for: item) == .notRunning)
-        #expect(await provider.state(of: .processName("no-such-process-tc-xyz"), for: item) == .notRunning)
+        // Whole-name match: a prefix or a different case is not the process. Another test's shell can be
+        // unreadable for a moment while it starts or ends, which answers unknown (kept, the safe side).
+        #expect(await eventually { await provider.state(of: .processName("slee"), for: item) == .notRunning })
+        #expect(await eventually {
+            await provider.state(of: .processName("no-such-process-tc-xyz"), for: item) == .notRunning
+        })
         #expect(await provider.state(of: .processName(""), for: item) == .unknown)
     }
 
@@ -224,8 +230,7 @@ struct LivenessProviderTests {
         #expect(await eventually { await provider.state(of: .processName("sleep"), for: item) == .running })
         await child.stop()
         // Other tests may run their own `sleep`, so only check that the answer is a clean yes/no.
-        let state = await provider.state(of: .processName("sleep"), for: item)
-        #expect(state != .unknown)
+        #expect(await eventually { await provider.state(of: .processName("sleep"), for: item) != .unknown })
     }
 
     @Test func owners_bundleIDsAreUnknownHere() async {

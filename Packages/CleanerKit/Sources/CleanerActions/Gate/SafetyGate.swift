@@ -28,6 +28,10 @@ public struct SafetyGate: Sendable {
     /// Rule that offers build folders inside project folders. Its items are checked against git.
     static let projectArtifactsRuleID = "dev.projectArtifacts"
 
+    /// Rule that offers the children of the user's Trash. A whole bundle of any kind in the Trash
+    /// (an app, a plug-in, a framework) may go, because Empty Trash removes whole items.
+    static let userTrashRuleID = "trash.user"
+
     /// Longest the age check may spend walking a folder.
     private static let ageWalkLimit: Duration = .seconds(5)
 
@@ -113,7 +117,11 @@ public struct SafetyGate: Sendable {
         if let given4, try hasSymlink(below: given4) { return .deny(.symlinkAncestor) }
 
         // 8. No bundle edits.
-        if try touchesBundle(item, allowWholeBundle: context.allowWholeBundle) { return .deny(.insideBundle) }
+        if try touchesBundle(
+            item, allowWholeBundle: context.allowWholeBundle, anyWholeBundle: rule.id == Self.userTrashRuleID)
+        {
+            return .deny(.insideBundle)
+        }
 
         // 9. Exists, and macOS allows removing it.
         let info = try GateSystem.lstatInfo(of: item)
@@ -212,18 +220,19 @@ public struct SafetyGate: Sendable {
         return false
     }
 
-    /// Whether the item, or any folder above it, is a code bundle. The one exception is the item
-    /// itself being a `.app` when the rule allows whole-bundle removal.
+    /// Whether the item, or any folder above it, is a code bundle. The exceptions are the item
+    /// itself being a `.app` when the rule allows whole-bundle removal, and the item itself being a
+    /// bundle of any kind when `anyWholeBundle` is set (the user's Trash).
     ///
     /// A name with a bundle extension is not enough: a cache folder called `com.example.App` is just
     /// a folder. It counts only when it is a real folder (not a link) that holds a bundle marker.
     /// A marker that cannot be read throws, so the item is kept.
-    private func touchesBundle(_ item: URL, allowWholeBundle: Bool) throws -> Bool {
+    private func touchesBundle(_ item: URL, allowWholeBundle: Bool, anyWholeBundle: Bool) throws -> Bool {
         guard let parts = PathParts.components(of: item) else { return true }
         for (index, part) in parts.enumerated() {
             let ext = PathParts.fold((part as NSString).pathExtension)
             guard Self.bundleExtensions.contains(ext) else { continue }
-            if index == parts.count - 1, allowWholeBundle, ext == "app" { continue }
+            if index == parts.count - 1, anyWholeBundle || (allowWholeBundle && ext == "app") { continue }
             if try isRealBundle(PathParts.url(from: parts.prefix(index + 1))) { return true }
         }
         return false

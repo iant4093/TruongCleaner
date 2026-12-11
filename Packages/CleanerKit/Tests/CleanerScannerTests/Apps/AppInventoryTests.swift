@@ -99,6 +99,37 @@ struct AppInventoryTests {
         }
     }
 
+    @Test func aWrappedIPhoneAppIsReadFromItsInnerInfoPlistAndRefused() async throws {
+        try await withAppsHarness { harness in
+            try harness.addApp(file: "Alpha", bundleID: "com.example.Alpha")
+            try harness.writePlist(
+                "Applications/Phone.app/Wrapper/PhoneGame.app/Info.plist",
+                [
+                    "CFBundleIdentifier": "com.example.phonegame", "CFBundleName": "PhoneGame",
+                    "CFBundleDisplayName": "Phone Game", "CFBundleShortVersionString": "2.0",
+                ])
+            try harness.tree.addFile("Applications/Phone.app/Wrapper/iTunesMetadata.plist", size: 10)
+
+            let inventory = await harness.inventory()
+            #expect(inventory.isComplete)
+            let app = try harness.app("com.example.phonegame", in: inventory)
+            #expect(app.title == "Phone Game")
+            #expect(app.version == "2.0")
+            #expect(app.signature == .unknown)
+            #expect(UninstallEligibility.check(app, isRunning: false, context: harness.context()) == .signatureUnknown)
+        }
+    }
+
+    @Test func aWrapperWithTwoAppsMakesTheInventoryIncomplete() async throws {
+        try await withAppsHarness { harness in
+            try harness.writePlist("Applications/Phone.app/Wrapper/One.app/Info.plist", ["CFBundleIdentifier": "com.example.one"])
+            try harness.writePlist("Applications/Phone.app/Wrapper/Two.app/Info.plist", ["CFBundleIdentifier": "com.example.two"])
+            let inventory = await harness.inventory()
+            #expect(!inventory.isComplete)
+            #expect(inventory.apps.first { $0.fileName == "Phone" }?.bundleID == nil)
+        }
+    }
+
     @Test func aMalformedOrOversizedInfoPlistMakesTheInventoryIncomplete() async throws {
         try await withAppsHarness { harness in
             let plist = try harness.tree.addFile("Applications/Bad.app/Contents/Info.plist", size: 0)

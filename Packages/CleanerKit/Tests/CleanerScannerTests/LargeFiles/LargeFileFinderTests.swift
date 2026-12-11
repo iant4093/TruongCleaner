@@ -168,6 +168,19 @@ struct LargeFileFinderTests {
         #expect(report.skippedRoots.isEmpty)
     }
 
+    @Test func rootsInsideAnotherRootAreDropped() throws {
+        let tree = try FixtureTree()
+        defer { tree.remove() }
+        try tree.addFile("inner/more/deeper.bin", size: file(1))
+        try tree.addFile("inner2/x.bin", size: file(1))
+
+        let roots = LargeFileFinder.outermostRoots(
+            [tree.url(for: "inner/more"), tree.url(for: "inner"), tree.url(for: "inner2"), tree.url(for: "inner")])
+
+        // "inner2" starts like "inner" but is not inside it. Of two equal roots the first is kept.
+        #expect(roots.map(\.lastPathComponent) == ["inner", "inner2"])
+    }
+
     @Test func separateRootsAreMerged() async throws {
         let tree = try FixtureTree()
         defer { tree.remove() }

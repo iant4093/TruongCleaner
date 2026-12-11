@@ -28,7 +28,8 @@ struct GeneralSettings: View {
             Section("Updates") {
                 Toggle("Check for updates automatically", isOn: $settings.checksForUpdatesAutomatically)
                 Text(
-                    "Once a day, TruongCleaner asks GitHub for the newest build. "
+                    "Once a day (hourly while a new build waits for its signature), "
+                        + "TruongCleaner asks GitHub for the newest build. "
                         + "It sends nothing else and installs an update only when you press Install Update."
                 )
                 .font(.caption)

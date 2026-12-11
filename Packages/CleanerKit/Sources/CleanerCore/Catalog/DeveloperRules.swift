@@ -477,7 +477,8 @@ enum DeveloperRules {
         explain: "CocoaPods cache."
     )
 
-    /// Each child of the Android build caches and of Android Studio's cache folders.
+    /// Each child of the Android build caches and of Android Studio's cache folders, except Android
+    /// Studio's `LocalHistory` (its record of uncommitted changes).
     static let androidCaches = Rule(
         id: "dev.androidCaches",
         category: .developer,
@@ -488,7 +489,7 @@ enum DeveloperRules {
             .home(["Library", "Caches", "Google", "AndroidStudio*"]),
         ],
         match: .children,
-        guards: Guards(owners: [.bundleID("com.google.android.studio")]),
+        guards: Guards(owners: [.bundleID("com.google.android.studio")], excludeNames: ["LocalHistory"]),
         access: .user,
         action: .trash,
         title: "Android build caches",

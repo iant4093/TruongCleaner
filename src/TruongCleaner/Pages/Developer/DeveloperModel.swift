@@ -84,17 +84,18 @@ final class DeveloperModel {
     func scan() {
         guard canScan else { return }
         files.scan()
+        // The tool check is quick and turns the Run buttons on, so it goes first.
         Task {
-            await refreshSimulators()
             await refreshTools()
+            await refreshSimulators(measureAll: true)
         }
     }
 
     /// Reads what the page needs when it appears for the first time.
     func loadIfNeeded() async {
         if dockerDesktopInstalled == nil { dockerDesktopInstalled = DeveloperActions.dockerDesktopURL() != nil }
-        if simulatorStatus == .notLoaded { await refreshSimulators() }
         if existingTools == nil { await refreshTools() }
+        if simulatorStatus == .notLoaded { await refreshSimulators() }
     }
 
     // MARK: Rows by section
@@ -144,7 +145,6 @@ final class DeveloperModel {
     func run(_ command: DeveloperCommand) async {
         guard !isBusy, let existing = existingTools, command.isInstalled(in: existing) else { return }
         running.insert(command.id)
-        defer { running.remove(command.id) }
 
         var steps: [DeveloperCommandRun.Step] = []
         for step in command.steps {
@@ -153,6 +153,7 @@ final class DeveloperModel {
             // Docker's second step only follows a first one that worked.
             if !result.succeeded { break }
         }
+        running.remove(command.id)
         let run = DeveloperCommandRun(steps: steps, finishedAt: Date())
         runs[command.id] = run
         Self.log.info(
@@ -179,23 +180,43 @@ final class DeveloperModel {
             isBusy: isBusy, isDeletable: runtime.isDeletable, simulatorBlockReason: simulatorBlockReason)
     }
 
-    /// Reads the device and runtime lists, then measures each device's data folder.
-    func refreshSimulators() async {
+    /// Reads the device and runtime lists, then measures the data folders that have no size yet.
+    ///
+    /// - Parameter measureAll: Measure every device again, as the toolbar's Scan does. Otherwise a device
+    ///   that is still listed keeps the size measured before, so deleting one simulator measures no others.
+    func refreshSimulators(measureAll: Bool = false) async {
         guard simulatorStatus != .loading else { return }
         simulatorStatus = .loading
         switch await SimulatorLoader.list() {
         case .failure(let failure):
+            // Leaving the page stops the read. That is not a failure: read again on the next visit.
+            guard !Task.isCancelled else {
+                simulatorStatus = .notLoaded
+                return
+            }
             devices = []
             runtimes = []
             runtimeNote = nil
             simulatorStatus = .unavailable(failure.message)
         case .success(let snapshot):
-            devices = snapshot.devices
+            var known: [String: Int64] = [:]
+            if !measureAll {
+                for device in devices {
+                    if case .bytes(let bytes) = device.size { known[device.udid] = bytes }
+                }
+            }
+            devices = snapshot.devices.map { device in
+                var device = device
+                if let bytes = known[device.udid] { device.size = .bytes(bytes) }
+                return device
+            }
             runtimes = snapshot.runtimes
             runtimeNote = snapshot.runtimeNote
             simulatorStatus = .ready
+            let unmeasured = devices.filter { $0.size == .measuring }.map(\.udid)
+            guard !unmeasured.isEmpty else { return }
             let sizes = await SimulatorLoader.measure(
-                udids: snapshot.devices.map(\.udid), home: FileManager.default.homeDirectoryForCurrentUser)
+                udids: unmeasured, home: FileManager.default.homeDirectoryForCurrentUser)
             // A measurement cut short leaves sizes unread. Start over on the next visit.
             guard !Task.isCancelled else {
                 simulatorStatus = .notLoaded
@@ -203,7 +224,7 @@ final class DeveloperModel {
             }
             devices = devices.map { device in
                 var device = device
-                device.size = sizes[device.udid] ?? .unknown
+                if let size = sizes[device.udid] { device.size = size }
                 return device
             }
         }
@@ -214,9 +235,10 @@ final class DeveloperModel {
         guard !isBusy, device.isShutDown else { return }
         let key = "device:\(device.udid)"
         running.insert(key)
-        defer { running.remove(key) }
         let result = await runner.deleteSimulator(
             udid: device.udid, ruleID: DeveloperRuleIDs.simulatorDevices, history: history)
+        // The delete is done; reading the list again must not hold up the rest of the page.
+        running.remove(key)
         lastItemRun = DeveloperCommandRun(
             steps: [.init(text: "/usr/bin/xcrun simctl delete \(device.udid)", result: result)],
             finishedAt: Date())
@@ -229,9 +251,9 @@ final class DeveloperModel {
         guard !isBusy, runtime.isDeletable else { return }
         let key = "runtime:\(runtime.identifier)"
         running.insert(key)
-        defer { running.remove(key) }
         let result = await runner.deleteSimulatorRuntime(
             identifier: runtime.identifier, ruleID: DeveloperRuleIDs.simulatorRuntimes, history: history)
+        running.remove(key)
         lastItemRun = DeveloperCommandRun(
             steps: [.init(text: "/usr/bin/xcrun simctl runtime delete \(runtime.identifier)", result: result)],
             finishedAt: Date())

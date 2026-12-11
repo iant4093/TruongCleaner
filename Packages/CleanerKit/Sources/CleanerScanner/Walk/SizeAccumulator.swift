@@ -105,10 +105,12 @@ final class SizeAccumulator: Sendable {
                     allocatedBytes: total.allocated, privateBytes: total.privateBytes, fileCount: total.files,
                     newestModification: packedTimeToDate(total.newest)))
         }
-        nodes.sort { lhs, rhs in
-            lhs.depth != rhs.depth ? lhs.depth < rhs.depth : lhs.url.path < rhs.url.path
+        // `url.path` builds a new string each call: compute it once per node, not once per comparison.
+        var keyed = nodes.map { (path: $0.url.path, node: $0) }
+        keyed.sort { lhs, rhs in
+            lhs.node.depth != rhs.node.depth ? lhs.node.depth < rhs.node.depth : lhs.path < rhs.path
         }
-        return nodes
+        return keyed.map { $0.node }
     }
 }
 

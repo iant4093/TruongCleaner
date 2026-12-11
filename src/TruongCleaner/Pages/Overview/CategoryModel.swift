@@ -18,6 +18,30 @@ final class CategoryModel {
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var lastFinished: ContinuousClock.Instant?
+    /// Set when the measurement that is running began before the change that made sizes stale.
+    @ObservationIgnored private var staleSinceStart = false
+    /// The user stopped a measurement; out-of-date sizes are not measured again on their own until
+    /// the next change makes them stale.
+    @ObservationIgnored private var stoppedByUser = false
+
+    /// True when sizes are on screen but something changed since they were measured: a clean, Empty
+    /// Trash, or new Full Disk Access.
+    var isStale: Bool {
+        totals != nil && lastFinished == nil
+    }
+
+    /// Out of date and the user has not stopped a measurement since: the Overview measures again.
+    var shouldMeasureAgain: Bool {
+        isStale && !stoppedByUser
+    }
+
+    /// Marks the last measurement as out of date. Its sizes stay on screen, and the next
+    /// `start(force: false)` measures again instead of waiting out the ten minutes.
+    func markStale() {
+        lastFinished = nil
+        stoppedByUser = false
+        if isMeasuring { staleSinceStart = true }
+    }
 
     /// Starts a measurement unless one is running or the last one is under ten minutes old.
     func startIfNeeded() {
@@ -32,6 +56,7 @@ final class CategoryModel {
             return
         }
         isMeasuring = true
+        staleSinceStart = false
         let home = FileManager.default.homeDirectoryForCurrentUser
         task = Task { [weak self] in
             let result = await CategoryScanner.measure(home: home)
@@ -41,6 +66,7 @@ final class CategoryModel {
 
     /// Stops the running measurement and keeps the previous result, if any.
     func cancel() {
+        if isMeasuring { stoppedByUser = true }
         task?.cancel()
     }
 
@@ -49,6 +75,7 @@ final class CategoryModel {
         task = nil
         guard !cancelled else { return }
         totals = result
-        lastFinished = .now
+        // A measurement that began before a clean shows its sizes but stays out of date.
+        lastFinished = staleSinceStart ? nil : .now
     }
 }

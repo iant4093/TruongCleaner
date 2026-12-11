@@ -28,9 +28,15 @@ nonisolated struct LargeFileRow: Identifiable, Sendable {
         location = Self.abbreviate(file.url.deletingLastPathComponent().path)
     }
 
+    /// The Data volume. Searching "Macintosh HD" (`/`) searches it instead (see ``LargeFilesModel``).
+    static let dataVolumePath = "/System/Volumes/Data"
+
     /// A path with the home folder replaced by `~`.
     static func abbreviate(_ path: String) -> String {
-        (path as NSString).abbreviatingWithTildeInPath
+        // A file found through the Data volume is shown where people know it: `/Users` is the same folder.
+        let dataUsers = dataVolumePath + "/Users/"
+        let shown = path.hasPrefix(dataUsers) ? String(path.dropFirst(dataVolumePath.count)) : path
+        return (shown as NSString).abbreviatingWithTildeInPath
     }
 
     private static func kind(forExtension ext: String) -> String {
@@ -153,12 +159,24 @@ final class LargeFilesModel {
 
     // MARK: Folders
 
-    /// Adds folders that are not in the list yet.
+    /// Adds folders that are not in the list yet. A chosen "Macintosh HD" (`/`) stays `/` in the list and is
+    /// searched as the Data volume (see ``searchRoot(for:)``).
     func addFolders(_ urls: [URL]) {
-        var known = Set(folders.map(\.standardizedFileURL.path))
-        for url in urls where known.insert(url.standardizedFileURL.path).inserted {
+        var known = Set(folders.map { Self.searchRoot(for: $0).standardizedFileURL.path })
+        for url in urls where known.insert(Self.searchRoot(for: url).standardizedFileURL.path).inserted {
             folders.append(url)
         }
+    }
+
+    /// "Macintosh HD" (`/`) is the sealed System volume. Users, Applications, Library and the rest of what
+    /// people keep on it live on the Data volume, reached from `/` through firmlinks that the walker skips as
+    /// another volume. So `/` is searched as the Data volume.
+    static func searchRoot(for url: URL) -> URL {
+        let data = URL(filePath: LargeFileRow.dataVolumePath, directoryHint: .isDirectory)
+        guard url.standardizedFileURL.path == "/", FileManager.default.fileExists(atPath: data.path) else {
+            return url
+        }
+        return data
     }
 
     func removeFolder(_ url: URL) {
@@ -189,8 +207,9 @@ final class LargeFilesModel {
     }
 
     private func run() async {
+        // `/` saved by an older version is searched as the Data volume too.
         let query = LargeFileQuery(
-            roots: folders, minBytes: minimumSize.bytes,
+            roots: folders.map(Self.searchRoot(for:)), minBytes: minimumSize.bytes,
             notModifiedSince: untouchedPeriod.cutoff(), limit: Self.resultLimit)
 
         // Newest progress only; the walker already limits updates to about ten a second.

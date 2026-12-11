@@ -65,7 +65,7 @@ struct TrashPage: View {
         } message: {
             Text(
                 "Everything in the Trash is deleted and cannot be put back, including apps. "
-                    + "Plug-in bundles and items that are in use are left alone."
+                    + "Items that are in use are left alone."
             )
         }
     }
@@ -98,7 +98,7 @@ struct TrashPage: View {
             }
             HStack {
                 Spacer()
-                Button("Empty Trash…") { model.confirmation = .emptyFirst }
+                Button("Empty Trash…") { run { await model.askToEmpty() } }
                     .disabled(model.emptyDisabledReason != nil)
                     .help(model.emptyDisabledReason ?? "Delete everything in the Trash for good")
                     .accessibilityLabel("Empty the Trash")
