@@ -246,7 +246,9 @@ enum ProcessInspector {
         var path = info.psi.soi_proto.pri_un.unsi_addr.ua_sun.sun_path
         // Only an absolute path names a place; a relative one depends on where the process was.
         guard path.0 == 0x2F, let parts = pathParts(&path) else { return }
-        accumulator.add(path: parts)
+        // Apps bind through `/tmp` or `/var/folders`; the snapshot compares resolved folders.
+        let url = URL(filePath: "/" + parts.joined(separator: "/"), directoryHint: .notDirectory)
+        accumulator.add(path: OpenFilesSnapshot.realLocation(of: url) ?? parts)
     }
 
     /// The vnode descriptors of a process, or nil with `errno` set to the reason.

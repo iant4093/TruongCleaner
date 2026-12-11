@@ -92,7 +92,7 @@ public struct OpenFilesSnapshot: OpenFilesProvider {
 
     /// Components of the item's path with its folder resolved through symlinks and firmlinks.
     /// The last name is kept as given, so a symlink item is judged as the link, not its target.
-    private static func realLocation(of url: URL) -> [String]? {
+    static func realLocation(of url: URL) -> [String]? {
         guard let parts = PathParts.components(of: url), let name = parts.last else { return nil }
         guard let parent = try? GateSystem.realPath(of: url.deletingLastPathComponent()),
             let parentParts = PathParts.components(of: parent)

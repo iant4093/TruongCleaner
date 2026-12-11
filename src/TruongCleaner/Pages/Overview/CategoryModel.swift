@@ -20,6 +20,9 @@ final class CategoryModel {
     @ObservationIgnored private var lastFinished: ContinuousClock.Instant?
     /// Set when the measurement that is running began before the change that made sizes stale.
     @ObservationIgnored private var staleSinceStart = false
+    /// The user stopped a measurement; out-of-date sizes are not measured again on their own until
+    /// the next change makes them stale.
+    @ObservationIgnored private var stoppedByUser = false
 
     /// True when sizes are on screen but something changed since they were measured: a clean, Empty
     /// Trash, or new Full Disk Access.
@@ -27,10 +30,16 @@ final class CategoryModel {
         totals != nil && lastFinished == nil
     }
 
+    /// Out of date and the user has not stopped a measurement since: the Overview measures again.
+    var shouldMeasureAgain: Bool {
+        isStale && !stoppedByUser
+    }
+
     /// Marks the last measurement as out of date. Its sizes stay on screen, and the next
     /// `start(force: false)` measures again instead of waiting out the ten minutes.
     func markStale() {
         lastFinished = nil
+        stoppedByUser = false
         if isMeasuring { staleSinceStart = true }
     }
 
@@ -57,6 +66,7 @@ final class CategoryModel {
 
     /// Stops the running measurement and keeps the previous result, if any.
     func cancel() {
+        if isMeasuring { stoppedByUser = true }
         task?.cancel()
     }
 

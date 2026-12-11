@@ -317,13 +317,12 @@ final class ApplicationsModel {
         await withTaskGroup(of: AppSize.self) { group in
             for url in urls { group.addTask { await sizer.size(of: url) } }
             for await size in group {
-                // A walk stopped by a cancel gives no size; leave the row unmeasured instead.
-                if Task.isCancelled { continue }
                 pending[size.appID] = size
                 if ContinuousClock.now - lastFlush >= .milliseconds(100) { flush() }
             }
         }
-        if !Task.isCancelled, token == loadToken { flush() }
+        // After a stop, cut-short sizes show as unknown and are measured again on the next load.
+        if token == loadToken { flush() }
     }
 
     /// Re-checks which apps are running, without reading any folder. Call when the app becomes active.
