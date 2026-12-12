@@ -99,7 +99,8 @@ nonisolated final class LensTree: Sendable {
 
         private mutating func makeChildren(of node: NodeTotal) -> [LensNode] {
             // Empty items add nothing to a size chart. Unreadable folders stay so the list can say why.
-            let candidates = (childrenByParent[node.url.path] ?? []).filter {
+            let kept = childrenByParent[node.url.path] ?? []
+            let candidates = kept.filter {
                 $0.allocatedBytes > 0 || denied.contains($0.url.path)
             }
             let sorted = candidates.sorted { left, right in
@@ -109,13 +110,18 @@ nonisolated final class LensTree: Sendable {
             }
             var result = sorted.prefix(LensTree.maxChildren).map { make($0) }
             let rest = sorted.dropFirst(LensTree.maxChildren)
-            if !rest.isEmpty {
+            // Files the walk left without a node (only the largest of each folder get one) are in the
+            // folder's total but in no child's.
+            let omittedBytes = node.omittedChildren > 0
+                ? max(0, node.allocatedBytes - kept.reduce(0) { $0 + $1.allocatedBytes }) : 0
+            if !rest.isEmpty || omittedBytes > 0 {
                 let id = nextID
                 nextID += 1
                 result.append(
                     LensNode(
-                        id: id, url: nil, name: "Other", bytes: rest.reduce(0) { $0 + $1.allocatedBytes },
-                        kind: .other, isDenied: false, itemCount: rest.count, children: []))
+                        id: id, url: nil, name: "Other",
+                        bytes: rest.reduce(0) { $0 + $1.allocatedBytes } + omittedBytes,
+                        kind: .other, isDenied: false, itemCount: rest.count + node.omittedChildren, children: []))
             }
             return result
         }

@@ -30,6 +30,11 @@ public struct WalkOptions: Sendable {
     /// A child whose name has non-ASCII characters is always kept, because its name cannot be compared
     /// safely. Has no effect without `pruneNames`.
     public var pruneKeepNames: Set<String>
+    /// Most files, symlinks and other non-folder entries of one folder that get their own node, largest
+    /// first. The rest are added into the folder's node and counted in its ``NodeTotal/omittedChildren``.
+    /// Folders always get their node. `nil` keeps every entry. Use it when only the largest entries of a
+    /// folder are shown, so a folder with a million files does not cost a node per file.
+    public var fileNodesPerFolder: Int?
     /// Shared thread budget of a scan. When set, the walk starts with one thread (the caller already holds
     /// it in the budget) and takes more, up to `maxWorkers`, while the budget has room.
     var budget: WorkerBudget?
@@ -44,7 +49,8 @@ public struct WalkOptions: Sendable {
         limit: Duration? = nil,
         progressInterval: Duration = .milliseconds(100),
         pruneNames: Set<String> = [],
-        pruneKeepNames: Set<String> = []
+        pruneKeepNames: Set<String> = [],
+        fileNodesPerFolder: Int? = nil
     ) {
         self.maxWorkers = maxWorkers
         self.totalsDepth = totalsDepth
@@ -53,6 +59,7 @@ public struct WalkOptions: Sendable {
         self.progressInterval = progressInterval
         self.pruneNames = pruneNames
         self.pruneKeepNames = pruneKeepNames
+        self.fileNodesPerFolder = fileNodesPerFolder
     }
 }
 
@@ -109,11 +116,15 @@ public struct NodeTotal: Sendable {
     /// Newest modification date of the entry itself or anything inside it, folders included.
     /// `nil` when no date could be read.
     public var newestModification: Date?
+    /// Entries directly inside this folder that got no node of their own because of
+    /// ``WalkOptions/fileNodesPerFolder``. Their sizes are in this node's totals. 0 for everything else.
+    public var omittedChildren: Int
 
     /// Creates a node total.
     public init(
         url: URL, depth: Int, id: EntryID, kind: Kind, flags: UInt32,
-        allocatedBytes: Int64, privateBytes: Int64, fileCount: Int, newestModification: Date?
+        allocatedBytes: Int64, privateBytes: Int64, fileCount: Int, newestModification: Date?,
+        omittedChildren: Int = 0
     ) {
         self.url = url
         self.depth = depth
@@ -124,6 +135,7 @@ public struct NodeTotal: Sendable {
         self.privateBytes = privateBytes
         self.fileCount = fileCount
         self.newestModification = newestModification
+        self.omittedChildren = omittedChildren
     }
 }
 

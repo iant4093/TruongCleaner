@@ -283,6 +283,34 @@ struct BulkWalkerTests {
     }
 
     @Test(arguments: [1, 4])
+    func fileNodesPerFolderKeepsOnlyTheLargestFilesOfEachFolder(workers: Int) async throws {
+        let tree = try FixtureTree()
+        defer { tree.remove() }
+        for pages in 1...12 {
+            try tree.addFile("many/f\(pages).bin", size: file(pages))
+        }
+        try tree.addFile("many/sub/inner.bin", size: file(2))
+        try tree.addFile("few/one.bin", size: file(3))
+
+        var walkOptions = options(workers: workers, depth: 2)
+        walkOptions.fileNodesPerFolder = 4
+        let result = try await BulkWalker.walk(tree.root, options: walkOptions)
+
+        let manyPath = tree.url(for: "many").path
+        let manyFiles = result.nodes.filter { $0.kind == .file && $0.url.deletingLastPathComponent().path == manyPath }
+        #expect(Set(manyFiles.map { $0.url.lastPathComponent }) == ["f12.bin", "f11.bin", "f10.bin", "f9.bin"])
+        let many = try #require(node(result, tree, "many"))
+        // Eight files got no node; their bytes are still in the folder's total, and folders keep their nodes.
+        #expect(many.omittedChildren == 8)
+        #expect(many.allocatedBytes == bytes((1...12).reduce(0, +) + 2))
+        #expect(many.fileCount == 13)
+        #expect(node(result, tree, "many/sub") != nil)
+        #expect(try #require(node(result, tree, "few")).omittedChildren == 0)
+        #expect(node(result, tree, "few/one.bin") != nil)
+        #expect(try #require(result.nodes.first).allocatedBytes == bytes((1...12).reduce(0, +) + 2 + 3))
+    }
+
+    @Test(arguments: [1, 4])
     func topFilesReturnsTheLargestAtAnyDepth(workers: Int) async throws {
         let tree = try FixtureTree()
         defer { tree.remove() }

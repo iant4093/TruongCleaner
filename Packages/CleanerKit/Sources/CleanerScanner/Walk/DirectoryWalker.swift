@@ -65,6 +65,8 @@ struct WalkContext: Sendable {
     let rootVolume: UInt64
     let totalsDepth: Int
     let topFilesCapacity: Int
+    /// Most non-folder nodes kept per folder; nil keeps all (``WalkOptions/fileNodesPerFolder``).
+    let fileNodesPerFolder: Int?
     /// 0 disables hand-off (single worker).
     let handoffLimit: Int
     /// Folder names whose subtree is totaled as one node.
@@ -89,6 +91,10 @@ private struct Frame {
     var names: [CChar] = []
     var directories: [PendingDirectory] = []
     var cursor = 0
+    /// Non-folder entries waiting to become nodes when ``WalkContext/fileNodesPerFolder`` is set.
+    var keptFiles = KeptFiles()
+    /// Non-folder entries that got no node because of ``WalkContext/fileNodesPerFolder``.
+    var omittedFiles = 0
 
     var hasMore: Bool { cursor < directories.count }
 }
@@ -402,6 +408,13 @@ struct DirectoryWalker {
             }
         }
         context.progress.add(files: counters.files - filesBefore, bytes: counters.allocatedBytes - bytesBefore)
+        // The whole folder has been read: its largest entries become nodes (each lands under this folder's node).
+        for kept in frame.keptFiles.entries {
+            _ = context.nodes.addNode(kept.record, initial: kept.totals)
+        }
+        frame.keptFiles = KeptFiles()
+        context.nodes.addOmitted(frame.omittedFiles, to: frame.keptNode)
+        frame.omittedFiles = 0
     }
 
     /// Parses one packed entry. Layout (4-byte packed, each group in bit order):
@@ -545,8 +558,14 @@ struct DirectoryWalker {
         }
 
         let depth = frame.depth + 1
-        let keepsNode = depth <= context.totalsDepth
+        var keepsNode = depth <= context.totalsDepth
             && context.prune.keepsNode(childNamed: name, parent: frame.prune)
+        if keepsNode, let cap = context.fileNodesPerFolder,
+            !frame.keptFiles.accepts(allocated: own.allocated, capacity: cap)
+        {
+            keepsNode = false
+            frame.omittedFiles += 1
+        }
         let entersTop = isRegular && counted && top.wouldAccept(allocated: own.allocated, fileID: id.fileID)
         guard keepsNode || entersTop else {
             frame.totals.merge(own)
@@ -564,9 +583,15 @@ struct DirectoryWalker {
         }
         if keepsNode {
             // A kept file carries its own totals; the folder above gets them when the tree is rolled up.
-            _ = context.nodes.addNode(
-                NodeRecord(url: url, depth: depth, id: id, kind: kind, flags: flags, parent: frame.keptNode),
-                initial: own)
+            let record = NodeRecord(url: url, depth: depth, id: id, kind: kind, flags: flags, parent: frame.keptNode)
+            if let cap = context.fileNodesPerFolder {
+                if let dropped = frame.keptFiles.insert(record, totals: own, capacity: cap) {
+                    frame.totals.merge(dropped)
+                    frame.omittedFiles += 1
+                }
+            } else {
+                _ = context.nodes.addNode(record, initial: own)
+            }
         } else {
             frame.totals.merge(own)
         }
