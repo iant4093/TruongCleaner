@@ -1,6 +1,6 @@
 import Foundation
 
-/// The synthetic rule `apps.uninstall` that cleans one app and its leftovers (`docs/UNINSTALLER.md` §4).
+/// The synthetic rule `apps.uninstall` that cleans one app and its leftovers.
 ///
 /// It is not in `Catalog`: one rule is built per uninstall, for one app. Only `installers.macOS` and this
 /// rule may remove a whole `.app` (`Rule.allowsWholeBundle`).

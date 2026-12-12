@@ -6,7 +6,7 @@ import Testing
 
 @testable import CleanerActions
 
-/// Free Space Now writes a `freeBegin` line before it deletes anything (safety.md rule 11).
+/// Free Space Now writes a `freeBegin` line before it deletes anything.
 struct FreeSpaceHistoryTests {
     private func clean(_ harness: CleanHarness, _ names: [String]) async throws -> CleanReport {
         let items = try names.map { try harness.addCacheFile($0) }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CleanerCore
 
-/// Rule-specific checks for `docs/RULE_CATALOG.md` §4.6 to §4.10 (brief 4.2).
+/// Rule-specific checks for the later catalog groups.
 struct CatalogPart2Tests {
     private func root(_ rule: Rule, _ index: Int = 0) throws -> URL {
         let roots = try CatalogFixture.concreteRoots(rule)
@@ -380,7 +380,7 @@ struct CatalogPart2Tests {
     }
 
     @Test func everyInfoRowNamesItsFixOrHasNone() throws {
-        // The exact text of "Copy Command", from RULE_CATALOG.md §4.10.
+        // The exact text of "Copy Command".
         let commands: [String: String] = [
             "system.snapshots": "sudo tmutil thinlocalsnapshots / 999999999999 4",
             "system.spotlight": "sudo mdutil -E /System/Volumes/Data",

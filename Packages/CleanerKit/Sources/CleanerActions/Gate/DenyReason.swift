@@ -210,7 +210,7 @@ extension ProtectedReason {
 public enum Verdict: Sendable, Equatable {
     /// Every check passed. The caller may act on the item now, and only on the URL given here:
     /// the item's real parent folder plus its own name, as the gate checked it. The caller must
-    /// read the item's `(fsid, fileID)` again right before acting (`safety.md` rule 6).
+    /// read the item's `(fsid, fileID)` again right before acting.
     case allow(URL)
     /// A check failed. The item is kept, for this reason.
     case deny(DenyReason)

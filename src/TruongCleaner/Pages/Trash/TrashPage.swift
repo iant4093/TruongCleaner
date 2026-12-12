@@ -1,7 +1,7 @@
 import CleanerCore
 import SwiftUI
 
-/// Trash (`docs/UI.md` §4.7): its size, the items TruongCleaner put there, and the two ways to free them.
+/// Trash: its size, the items TruongCleaner put there, and the two ways to free them.
 struct TrashPage: View {
     @Bindable var model: TrashModel
 

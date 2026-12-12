@@ -2,7 +2,7 @@ import CleanerCore
 import Darwin
 import Foundation
 
-/// Lists the apps installed in the application folders (`docs/UNINSTALLER.md` §1, §3).
+/// Lists the apps installed in the application folders.
 ///
 /// Reads only. It looks at `/Applications` and `~/Applications` down to two levels, never follows a
 /// symbolic link, and reads each app's `Info.plist` and code signature. If any folder or app cannot be

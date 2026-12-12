@@ -10,7 +10,7 @@ struct CatalogTests {
         let tier: Tier
     }
 
-    /// `docs/RULE_CATALOG.md` §4.1 to §4.10, in catalog order.
+    /// The catalog rules, in catalog order.
     private static let expected: [Expected] = [
         Expected(id: "user.caches", category: .caches, tier: .safe),
         Expected(id: "user.containerCaches", category: .caches, tier: .safe),

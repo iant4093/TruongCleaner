@@ -1,6 +1,6 @@
 import Foundation
 
-/// Rules from `docs/RULE_CATALOG.md` §4.6 (Developer), in catalog order.
+/// Rules for Developer, in catalog order.
 ///
 /// Owner-command rules (`dev.simUnavailable`, `dev.homebrew`, ...) have no roots: the owner's own
 /// tool frees the space and nothing is walked. Each names its command by ID in

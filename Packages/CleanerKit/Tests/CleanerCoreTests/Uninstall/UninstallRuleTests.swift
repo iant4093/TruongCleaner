@@ -3,7 +3,7 @@ import Testing
 
 @testable import CleanerCore
 
-/// The synthetic rule `apps.uninstall` (`docs/UNINSTALLER.md` §4).
+/// The synthetic rule `apps.uninstall`.
 struct UninstallRuleTests {
     private typealias Fixtures = UninstallFixtures
 

@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.1 (Caches), in catalog order.
+/// Rules for Caches, in catalog order.
 enum CachesRules {
     /// Every rule in the Caches section.
     static let all: [Rule] = [

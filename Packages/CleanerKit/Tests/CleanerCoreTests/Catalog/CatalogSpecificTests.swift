@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CleanerCore
 
-/// Rule-specific checks from brief 3.2.
+/// Rule-specific checks.
 struct CatalogSpecificTests {
     private func root(_ rule: Rule, _ index: Int = 0) throws -> URL {
         try #require(try CatalogFixture.concreteRoots(rule)[safe: index])

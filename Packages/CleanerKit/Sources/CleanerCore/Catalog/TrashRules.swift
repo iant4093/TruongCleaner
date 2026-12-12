@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.3 (Trash), in catalog order.
+/// Rules for Trash, in catalog order.
 enum TrashRules {
     /// Every rule in the Trash section.
     static let all: [Rule] = [
@@ -10,7 +10,7 @@ enum TrashRules {
     /// Each child of `~/.Trash`.
     ///
     /// Moving an item that is already in the Trash is meaningless, so the action is
-    /// `.deletePermanently`, behind the explicit confirmation in `safety.md` rule 11.
+    /// `.deletePermanently`, behind an explicit confirmation.
     static let trashUser = Rule(
         id: "trash.user",
         category: .trash,

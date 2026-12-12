@@ -1,7 +1,7 @@
 import CleanerCore
 import SwiftUI
 
-/// Startup disk overview, modeled on System Settings > Storage (`docs/UI.md` §4.1).
+/// Startup disk overview, modeled on System Settings > Storage.
 struct OverviewPage: View {
     let model: OverviewModel
     @SwiftUI.Environment(AppModel.self) private var appModel

@@ -3,7 +3,7 @@ import CleanerScanner
 import QuickLook
 import SwiftUI
 
-/// Large & Old Files (`docs/UI.md` §4.5). Read-only: reveal, preview and copy paths. Nothing is removed here.
+/// Large & Old Files. Read-only: reveal, preview and copy paths. Nothing is removed here.
 struct LargeFilesPage: View {
     @Bindable var model: LargeFilesModel
     @State private var quickLookURL: URL?

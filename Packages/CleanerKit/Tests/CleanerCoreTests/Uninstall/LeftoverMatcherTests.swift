@@ -3,7 +3,7 @@ import Testing
 
 @testable import CleanerCore
 
-/// One test or more for each row of the `docs/UNINSTALLER.md` §3 table, and for each extra rule.
+/// One test or more for each leftover location the uninstaller checks, and for each extra rule.
 struct LeftoverMatcherTests {
     private typealias Fixtures = UninstallFixtures
 

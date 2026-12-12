@@ -20,7 +20,7 @@ public enum ExecutorError: Error, Sendable, Equatable {
 /// The production executor. It is the only one the app uses.
 ///
 /// Moving uses `FileManager.trashItem`, which works off the main thread and keeps the file ID
-/// (spike S3, `docs/EVIDENCE.md`). It never falls back to deleting when the Trash is unavailable.
+///. It never falls back to deleting when the Trash is unavailable.
 public struct FileManagerExecutor: ItemExecutor {
     /// Creates an executor.
     public init() {}

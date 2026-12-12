@@ -26,7 +26,7 @@ struct Recommendation: Identifiable {
 }
 
 /// Chooses the recommendations from what has already been measured. Reads state only: it never starts a
-/// scan, so the Overview stays quiet until the user asks (`docs/UI.md` §4.1).
+/// scan, so the Overview stays quiet until the user asks.
 @MainActor
 enum RecommendationBuilder {
     /// Rule IDs the builder looks for.

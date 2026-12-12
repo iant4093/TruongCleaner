@@ -5,7 +5,7 @@ import Foundation
 import Observation
 import os
 
-/// Holds everything on the Developer page (`docs/UI.md` §4.4): file rules scanned and cleaned through two
+/// Holds everything on the Developer page: file rules scanned and cleaned through two
 /// `SmartCleanModel`s (so every deletion still goes through `SafetyGate`), owner commands run through
 /// `OwnerCommandRunner`, and the simulator tables.
 ///

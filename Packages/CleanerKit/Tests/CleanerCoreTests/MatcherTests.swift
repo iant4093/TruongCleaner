@@ -411,7 +411,7 @@ struct MatcherTests {
         #expect(Fixture.summary(Fixture.evaluate(rule, [link])) == ["a.log:symlinkNotAllowed"])
     }
 
-    // MARK: - Incidents (docs/RESEARCH.md §3.3)
+    // MARK: - Incidents
 
     @Test("Mole #823: agent memory under ~/.claude/projects is never offered")
     func mole823AgentMemoryNotOffered() {

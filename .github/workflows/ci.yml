@@ -109,7 +109,6 @@ jobs:
           app=build/ReleaseDerivedData/Build/Products/Release/TruongCleaner.app
           mkdir -p build/release-meta
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" > build/release-meta/VERSION
-          cp docs/RELEASE_NOTES.md build/release-meta/RELEASE_NOTES.md
       - name: Upload release notes and version
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -214,6 +213,21 @@ jobs:
           { base64 -w0 "$RUNNER_TEMP/SHA256SUMS.bin"; printf '\n'; } > SHA256SUMS.sig
           [ "$(wc -c < SHA256SUMS.sig)" = 89 ]
           echo "Signed SHA256SUMS with the trusted key $public."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: history
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: .github
+      - name: Release notes from commit messages
+        # The same list shows in the app's update prompt. Compared with the previous build-N tag.
+        run: |
+          cd history
+          prev="$(git describe --tags --abbrev=0 --match 'build-*' HEAD 2>/dev/null || true)"
+          git log "${prev:+$prev..}HEAD" --no-merges --pretty='- %s' -n 60 \
+            | grep -viE '^- (merge|wip|bump )' > ../release-notes.md || true
+          [ -s ../release-notes.md ] || echo '- Maintenance release' > ../release-notes.md
+          cat ../release-notes.md
       - name: Publish verified build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,7 +245,17 @@ jobs:
           build="$((1000 + GITHUB_RUN_NUMBER))"
           version="$(tr -cd '0-9.' < ../meta/VERSION)"
           {
-            cat ../meta/RELEASE_NOTES.md
+            echo "## What's new"
+            echo
+            cat ../release-notes.md
+            echo
+            echo '## Install'
+            echo
+            echo '```bash'
+            echo "curl -fsSL https://github.com/$GH_REPO/releases/latest/download/install.sh | sh"
+            echo '```'
+            echo
+            echo 'Or open the DMG, drag TruongCleaner to Applications, open it once, then choose System Settings > Privacy & Security > Open Anyway. Installed copies update from Settings > General. Builds are ad-hoc signed, not notarized; download only from this Releases page.'
             printf '\n\n---\nBuild %s from %s. Checksums, matching crash symbols and build provenance are attached (verify with: gh attestation verify TruongCleaner.zip --repo %s).\n' "$build" "$GITHUB_SHA" "$GH_REPO"
           } > ../notes.md
           if gh release view "$tag" --json isDraft --jq .isDraft > existing-draft 2>/dev/null; then

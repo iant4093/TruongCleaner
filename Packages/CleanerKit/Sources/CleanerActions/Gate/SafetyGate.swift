@@ -3,7 +3,7 @@ import CleanerScanner
 import Darwin
 import Foundation
 
-/// The one door every deletion passes through (`.kiro/steering/safety.md`, rule 1).
+/// The one door every deletion passes through.
 ///
 /// `authorize` re-checks a finding against the file system and the running system
 /// just before it is acted on. Preview and clean call the same method (rule 15),

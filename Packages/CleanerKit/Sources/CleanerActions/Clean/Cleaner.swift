@@ -3,7 +3,7 @@ import CleanerScanner
 import Foundation
 
 /// Runs a clean: asks `SafetyGate` about each item, moves or deletes the allowed ones, and writes
-/// everything to history (`.kiro/steering/safety.md`, rules 1, 11, 12 and 15).
+/// everything to history.
 ///
 /// Items are handled one after another, in plan order. If a parent was moved, a child inside it is
 /// then reported as already gone.
@@ -206,7 +206,7 @@ public struct Cleaner: Sendable {
     }
 
     /// Reads the identity of the verified URL again, right before the executor acts, and compares both
-    /// parts (`fsid` and `fileID`) with the scan (`safety.md` rule 6).
+    /// parts (`fsid` and `fileID`) with the scan.
     ///
     /// - Returns: Why the item must be kept, or nil when it is still the entry the scan saw.
     static func recheck(_ url: URL, against finding: Finding) -> DenyReason? {
@@ -236,7 +236,7 @@ public struct Cleaner: Sendable {
     }
 
     /// The outcome of a permanent delete that threw. When a folder is still there but has lost entries,
-    /// the delete got partway, and the result says so (`safety.md` rule 12).
+    /// the delete got partway, and the result says so.
     private static func permanentFailure(_ error: any Error, url: URL, countBefore: Int?) async -> ItemOutcome {
         let message = error.localizedDescription
         guard !isGone(url), let info = try? GateSystem.lstatInfo(of: url), GateSystem.isDirectory(info) else {

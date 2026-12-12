@@ -13,7 +13,7 @@ struct OwnerProcessOutcome: Sendable {
     var tail: Data
 }
 
-/// Process launch with the strictness of `safety.md` rule 14.
+/// Process launch with a fixed allow-list and no shell.
 ///
 /// No shell, stdin from `/dev/null`, a given environment, a timeout (terminate, then kill after
 /// 5 s) and both output streams read at once into one bounded buffer.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the performance budgets P1-P7 (docs/PLAN.md §5) on this Mac.
+# Measures the performance budgets P1-P7 on this Mac.
 #   bench.sh            build Release once, run every measurement, print a Markdown table
 # Writes JSON lines to build/bench/bench-<timestamp>.jsonl and raw artifacts (samples, tool output)
 # to build/bench/run-<timestamp>/. Progress goes to stderr; stdout is the Markdown report.
@@ -456,7 +456,7 @@ P5_OK="$(verdict is_lt "$W_MED" "$D_MED")"
 # shellcheck disable=SC2086
 record "{\"id\":\"P5\",\"metric\":\"walkVsDu\",\"root\":\"~/Library\",\"files\":$P5_FILES,\"tcbenchSeconds\":$(json_list $W_RUNS),\"duSeconds\":$(json_list $D_RUNS),\"tcbenchMedian\":$W_MED,\"duMedian\":$D_MED,\"tcbenchFilesPerSecond\":$P5_FPS,\"duFilesPerSecond\":$P5_DU_FPS,\"speedup\":$P5_SPEEDUP,\"tcbenchAllocatedBytes\":$P5_ALLOC,\"duKilobytes\":${P5_DU_KB:-0},\"deniedFolders\":$P5_DENIED,\"result\":\"$P5_OK\"}"
 row P5 "throughput at least that of du -sk" "tcbench walk median ${W_MED} s ($(fmt '%.0f' "$P5_FPS") files/s) vs du -skx ${D_MED} s ($(fmt '%.0f' "$P5_DU_FPS") files/s): $(fmt '%.1f' "$P5_SPEEDUP")x; ~/Library, $P5_FILES files" "$P5_OK"
-detail "P5: shipping BulkWalker via 'tcbench walk' (8 workers) against 'du -skx', same tree, warm cache. du files/s uses the walker's file count. Totals: tcbench allocated $P5_ALLOC bytes, du ${P5_DU_KB:-?} KB (du counts folders and skips what it cannot read; $P5_DENIED folders were denied to the walker). spikes/s1-walker was not rerun: P5 is about the shipping walker."
+detail "P5: shipping BulkWalker via 'tcbench walk' (8 workers) against 'du -skx', same tree, warm cache. du files/s uses the walker's file count. Totals: tcbench allocated $P5_ALLOC bytes, du ${P5_DU_KB:-?} KB (du counts folders and skips what it cannot read; $P5_DENIED folders were denied to the walker)."
 
 # ---------- P6: bundle size ----------
 

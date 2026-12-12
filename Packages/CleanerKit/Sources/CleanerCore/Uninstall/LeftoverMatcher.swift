@@ -1,6 +1,6 @@
 import Foundation
 
-/// Decides which entries of the searched folders belong to one app (`docs/UNINSTALLER.md` §3).
+/// Decides which entries of the searched folders belong to one app.
 ///
 /// Pure: it reads no file system. The caller lists the folders, reads container metadata and launch
 /// job plists, and passes the result in. Every comparison is on whole names, ignoring case. There is

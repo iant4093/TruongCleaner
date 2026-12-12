@@ -3,7 +3,7 @@ import Testing
 
 @testable import CleanerCore
 
-/// `docs/UNINSTALLER.md` §1: which apps are refused.
+/// Which apps the uninstaller refuses.
 struct UninstallEligibilityTests {
     private typealias Fixtures = UninstallFixtures
 

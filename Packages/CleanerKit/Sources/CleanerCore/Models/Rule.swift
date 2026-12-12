@@ -1,6 +1,6 @@
 import Foundation
 
-/// One row of `docs/RULE_CATALOG.md` §4: what to look for, where, and what may happen to it.
+/// One catalog rule: what to look for, where, and what may happen to it.
 ///
 /// `LocalizedStringResource` is not `Hashable`, so equality and hashing use `id` only.
 public struct Rule: Sendable, Identifiable, Hashable {

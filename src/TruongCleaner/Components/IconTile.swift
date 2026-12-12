@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Colored rounded-square icon tile as drawn by System Settings (`docs/UI.md` §3.1).
+/// Colored rounded-square icon tile as drawn by System Settings.
 ///
 /// Designed at 24 pt. Other sizes scale the corner radius and the symbol in proportion.
 ///

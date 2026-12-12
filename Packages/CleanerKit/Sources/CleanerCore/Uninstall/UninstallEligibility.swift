@@ -1,6 +1,6 @@
 import Foundation
 
-/// Why an app cannot be uninstalled (`docs/UNINSTALLER.md` §1).
+/// Why an app cannot be uninstalled.
 public enum UninstallRefusal: Error, Sendable, Hashable {
     /// The app is under `/System`.
     case systemApp

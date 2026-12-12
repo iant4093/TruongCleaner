@@ -1,6 +1,6 @@
 import Foundation
 
-/// A folder under a `Library` where an app may leave files (`docs/UNINSTALLER.md` §2).
+/// A folder under a `Library` where an app may leave files.
 public enum LeftoverFolder: String, Sendable, Hashable, CaseIterable {
     case applicationSupport
     case caches

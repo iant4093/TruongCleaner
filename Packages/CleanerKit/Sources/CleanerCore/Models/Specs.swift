@@ -172,7 +172,7 @@ public enum Action: Sendable, Hashable {
     /// Move to the Trash.
     case trash
     /// Delete for good. For items that are already in a Trash, where moving them is meaningless.
-    /// The executor asks for the explicit confirmation required by `safety.md` rule 11.
+    /// The executor asks for the explicit confirmation required for a permanent delete.
     case deletePermanently
     /// Run the owner's own command.
     case ownerCommand(OwnerCommandSpec)

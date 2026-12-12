@@ -48,7 +48,7 @@ fetch "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$actionlint
 tar -xzf "$tools/actionlint.tar.gz" -C "$tools" actionlint
 "$tools/actionlint" -color
 
-shellcheck scripts/*.sh scripts/hooks/*.sh
+shellcheck scripts/*.sh
 
 python3 -m venv "$tools/venv"
 "$tools/venv/bin/pip" --disable-pip-version-check install --quiet zizmor==1.31.1

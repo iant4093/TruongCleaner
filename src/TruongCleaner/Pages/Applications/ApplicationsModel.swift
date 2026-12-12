@@ -39,7 +39,7 @@ enum ApplicationSort: String, CaseIterable, Identifiable {
     }
 }
 
-/// The Applications page (`docs/UNINSTALLER.md`): the list of installed apps, the leftovers of the
+/// The Applications page: the list of installed apps, the leftovers of the
 /// selected one, and the uninstall.
 ///
 /// Reading, measuring and cleaning all run off the main actor. This class holds display data and the
