@@ -26,6 +26,9 @@ struct TruongCleanerApp: App {
                 .modifier(LaunchActions(model: model, launch: launch))
         }
         .defaultSize(width: launch.windowSize?.width ?? 900, height: launch.windowSize?.height ?? 620)
+        // Open the main window at launch even when none is being restored, such as after an
+        // update installed from Settings with the main window closed.
+        .defaultLaunchBehavior(.presented)
         .commands { WelcomeCommands(model: model) }
 
         Settings {
