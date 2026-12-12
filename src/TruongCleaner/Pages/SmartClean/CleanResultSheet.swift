@@ -2,7 +2,7 @@ import CleanerActions
 import CleanerCore
 import SwiftUI
 
-/// What a clean did (`docs/UI.md` §4.2): counts, the measured change in free space beside the
+/// What a clean did: counts, the measured change in free space beside the
 /// estimate, skipped items with their reasons, and the ways to finish or undo.
 struct CleanResultSheet: View {
     /// Skipped items listed under one reason.

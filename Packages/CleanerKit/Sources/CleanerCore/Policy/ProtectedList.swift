@@ -22,7 +22,7 @@ public enum ProtectedReason: Sendable, Hashable {
     case userExcluded
 }
 
-/// One row of the global protected list (`docs/RULE_CATALOG.md` §3).
+/// One row of the global protected list.
 public struct ProtectedEntry: Sendable, Hashable {
     /// Path pattern. `~` is the home folder, `*` matches inside one component,
     /// `**` matches any number of components, and a trailing `/**` protects the
@@ -45,7 +45,7 @@ public struct ProtectedEntry: Sendable, Hashable {
 
 /// The global protected list. It always wins over a rule's roots.
 ///
-/// Rows follow `docs/RULE_CATALOG.md` §3 in order. Patterns that the catalog
+/// Rows follow the catalog's protected list in order. Patterns that the catalog
 /// gives without a location (for example `HomeKit`, `renv`, `*com.apple.coreaudio*`)
 /// match at any depth. Names of vendors, password managers and wallets match at any
 /// depth too, because their data lives in several places.

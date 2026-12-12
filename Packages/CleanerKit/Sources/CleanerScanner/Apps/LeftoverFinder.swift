@@ -66,7 +66,7 @@ public struct UninstallReport: Sendable {
     public let notice: String?
 }
 
-/// Finds the files an app left behind (`docs/UNINSTALLER.md` §2, §3).
+/// Finds the files an app left behind.
 ///
 /// Reads the searched folders (direct children only), the container and launch job plists, and sizes
 /// the matches. It never follows a symbolic link, never reads outside the listed folders, and deletes

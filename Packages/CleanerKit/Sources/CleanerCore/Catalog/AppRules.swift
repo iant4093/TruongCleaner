@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.5 (App caches, third-party), in catalog order.
+/// Rules for App caches, third-party, in catalog order.
 ///
 /// Only the folders named in the catalog are roots. As in `BrowserRules`, `apps.electronCaches`
 /// puts each app's bundle IDs on that app's own roots, so a running Slack blocks only Slack's caches.

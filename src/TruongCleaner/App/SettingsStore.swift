@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import os
 
-/// What a clean does with items by default (`docs/UI.md` §4.8).
+/// What a clean does with items by default.
 enum DeleteModeSetting: String, CaseIterable, Identifiable {
     /// Move items to the Trash. The default.
     case trash

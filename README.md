@@ -89,7 +89,7 @@ Release build on macOS 27, 1100 × 720 window, Light appearance.
 
 - SwiftUI with the System Settings look and Liquid Glass controls
 - No third-party code, no telemetry; one optional daily check for a newer build, and updates install from Settings with a checksum and signature check
-- The scanner reads about 120,000 files a second, 3.8 times as fast as `du`, using under 20 MB of memory on an M3 Max (`docs/EVIDENCE.md`, task 2.6)
+- The scanner reads about 120,000 files a second, 3.8 times as fast as `du`, using under 20 MB of memory on an M3 Max
 
 ## Install
 
@@ -151,8 +151,8 @@ bash scripts/test.sh package          # Swift Testing for CleanerKit
 ```
 
 Tests build their own folder trees under `build/` (and attach a small disk image
-for Trash tests). They never touch your real files. The app safety rules in
-`.kiro/steering/safety.md` (rules 1–16) are covered by tests or by the
+for Trash tests). They never touch your real files. The app's safety rules
+are covered by tests or by the
 deletion-site check, including regression tests for data-loss incidents reported
 in other cleaners.
 
@@ -177,9 +177,7 @@ GitHub Actions are pinned to commit SHAs and checked weekly by Dependabot.
 
 Planning, research, code review and releases were done by an orchestrator agent
 (Claude Opus 5.5); implementation tasks were done by builder agents (Claude Sonnet
-5.5) from written briefs, each reviewed before merge. The plan, research, rule
-catalog, briefs and every measurement are in `docs/`; agent configuration and
-hooks are in `.kiro/`.
+5.5) from written briefs, each reviewed before merge.
 
 ## Repository layout
 
@@ -188,12 +186,9 @@ hooks are in `.kiro/`.
 ├── src/TruongCleaner/      App: pages, components, platform glue
 ├── Packages/CleanerKit/    Core rules, scanner and safe-clean engine, with tests
 ├── TruongCleaner.xcodeproj/
-├── scripts/                Lint, test, build, package, install; hooks/ for agents
-├── spikes/                 Wave 0 experiments, never shipped
-├── docs/                   Plan, research, rule catalog, UI spec, evidence, briefs
-├── .kiro/                  Agent steering, specs, hooks and configs
+├── scripts/                Lint, test, build, package, install
+├── docs/screenshots/       README images
 ├── .github/                CI/release workflow and Dependabot
-├── AGENTS.md
 ├── LICENSE                 MIT
 └── README.md
 ```

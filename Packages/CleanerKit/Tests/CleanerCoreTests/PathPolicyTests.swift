@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CleanerCore
 
-/// One row of `RULE_CATALOG.md` §3 with a path it must protect and a neighbour it must not.
+/// One protected-path rule with a path it must protect and a neighbour it must not.
 struct ProtectedCase: Sendable, CustomTestStringConvertible {
     let pattern: String
     let reason: ProtectedReason
@@ -430,7 +430,7 @@ struct PathPolicyTests {
         #expect(TestEnv.policy().isRoot(try #require(URL(string: "relative")), roots: []))
     }
 
-    // MARK: - Incidents (docs/RESEARCH.md §3.3)
+    // MARK: - Incidents
 
     @Test("Mole #823: ~/.claude/projects/*/memory is protected")
     func mole823AgentMemoryIsProtected() {

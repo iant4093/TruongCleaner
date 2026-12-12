@@ -1,7 +1,7 @@
 import CleanerScanner
 import SwiftUI
 
-/// Simulators (`docs/UI.md` §4.4): a table of devices, a table of runtimes, and the commands that delete them.
+/// Simulators: a table of devices, a table of runtimes, and the commands that delete them.
 /// Every action asks first and names what it removes.
 struct DeveloperSimulatorSection: View {
     /// Rows shown before a table scrolls.

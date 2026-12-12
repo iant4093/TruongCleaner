@@ -121,7 +121,7 @@ final class WorkerBudget: Sendable {
 extension WorkerBudget {
     /// Most walker threads the whole process may have at once: `min(6, activeProcessorCount)`.
     ///
-    /// Six, not eight (task 2.7, `docs/EVIDENCE.md`): more threads wait on each other inside APFS.
+    /// Six, not eight: more threads wait on each other inside APFS.
     static let processWideTotal = ScanRun.Limits.threadBudget(cores: ProcessInfo.processInfo.activeProcessorCount)
 
     /// The one budget every entry point shares (Smart Clean, categories, Large Files, app sizes and

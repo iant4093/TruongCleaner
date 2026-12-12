@@ -2,7 +2,7 @@ import CleanerCore
 import CleanerScanner
 import SwiftUI
 
-/// Project folders (`docs/UI.md` §4.4): the folders the user adds, a button that looks for build output
+/// Project folders: the folders the user adds, a button that looks for build output
 /// inside them, and the results grouped by project. Nothing is ticked until the user ticks it.
 struct DeveloperProjectsSection: View {
     /// Build folders listed under one project. The clean still covers every ticked build folder.

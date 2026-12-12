@@ -1,7 +1,7 @@
 /// Why a read-only system probe produced no answer.
 ///
 /// A probe error never means "zero". Callers show "Unknown" and keep whatever
-/// they were going to act on (`safety.md` rule 9).
+/// they were going to act on.
 public enum ProbeError: Error, Sendable, Equatable {
     /// The tool is not installed or not usable (for example Xcode is missing for `xcrun simctl`).
     case toolMissing(String)

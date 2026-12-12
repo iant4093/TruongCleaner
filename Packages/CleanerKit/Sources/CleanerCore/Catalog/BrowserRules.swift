@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.4 (Browsers), in catalog order.
+/// Rules for Browsers, in catalog order.
 ///
 /// `browser.chromium` puts each browser's bundle ID on that browser's own roots
 /// (`RootSpec.owners`), so a running Chrome blocks only Chrome's caches.

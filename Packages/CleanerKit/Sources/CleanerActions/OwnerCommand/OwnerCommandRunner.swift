@@ -2,7 +2,7 @@ import CleanerScanner
 import Foundation
 import os
 
-/// Runs the fixed cleanup commands that some rules delegate to (`REQ-CLEAN-07`, `safety.md` rule 14).
+/// Runs the fixed cleanup commands that some rules delegate to.
 ///
 /// Only commands on ``OwnerCommands/all`` can run, plus the two per-item simulator deletions that
 /// validate their one argument. Each run uses an absolute executable path, a fixed argv, a scrubbed

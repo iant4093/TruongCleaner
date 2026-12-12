@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.8 (iOS devices), in catalog order.
+/// Rules for iOS devices, in catalog order.
 enum IOSRules {
     /// Every rule in the iOS devices section.
     static let all: [Rule] = [

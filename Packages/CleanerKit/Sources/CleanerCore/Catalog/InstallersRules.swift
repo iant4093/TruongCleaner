@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.9 (Installers and downloads), in catalog order.
+/// Rules for Installers and downloads, in catalog order.
 enum InstallersRules {
     /// Every rule in the Installers and downloads section.
     static let all: [Rule] = [

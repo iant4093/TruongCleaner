@@ -1,4 +1,4 @@
-/// Rules from `docs/RULE_CATALOG.md` §4.2 (Logs and crash reports), in catalog order.
+/// Rules for Logs and crash reports, in catalog order.
 ///
 /// The file rules use `.files(extensions:)` instead of `.glob`: the matcher checks "is a
 /// file" only for `.files`, and a glob would also match folders. Using it keeps every folder

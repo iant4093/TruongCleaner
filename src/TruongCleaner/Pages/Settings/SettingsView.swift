@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Settings window (⌘,): General, Exclusions, Rules and Permissions (`docs/UI.md` §4.8).
+/// The Settings window (⌘,): General, Exclusions, Rules and Permissions.
 struct SettingsView: View {
     var body: some View {
         TabView {

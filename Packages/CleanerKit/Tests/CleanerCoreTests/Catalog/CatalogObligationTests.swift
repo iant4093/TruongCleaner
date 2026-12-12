@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CleanerCore
 
-/// The five test obligations of `docs/RULE_CATALOG.md` §5, at the matcher level,
+/// The five test obligations of the rule catalog, at the matcher level,
 /// run for every rule in the catalog.
 struct CatalogObligationTests {
     // MARK: - 1. Finds what it should, only inside its roots

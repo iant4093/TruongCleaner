@@ -2,7 +2,7 @@ import CleanerActions
 import CleanerCore
 import SwiftUI
 
-/// History (`docs/UI.md` §4.7): every clean, what happened to each item, and Put Back.
+/// History: every clean, what happened to each item, and Put Back.
 struct HistoryPage: View {
     @Bindable var model: HistoryModel
 

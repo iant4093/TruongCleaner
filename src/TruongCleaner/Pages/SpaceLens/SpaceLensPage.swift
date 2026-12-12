@@ -3,7 +3,7 @@ import enum CleanerCore.ByteFormatter
 import QuickLook
 import SwiftUI
 
-/// Explore a folder by size (`docs/UI.md` §4.6). Read-only: nothing here deletes.
+/// Explore a folder by size. Read-only: nothing here deletes.
 struct SpaceLensPage: View {
     let model: SpaceLensModel
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Rules from `docs/RULE_CATALOG.md` §4.10 (System Data), in catalog order. All are Info rows:
+/// Rules for System Data, in catalog order. All are Info rows:
 /// they show a size or a note, explain it, and name the fix macOS allows. None has an action.
 ///
 /// Rows with a folder to measure use `.measureOnly`. Rows with no folder use `.computed`; the key is

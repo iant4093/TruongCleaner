@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What macOS lumps into "System Data": every contributor with its size, what it is, and the one action we
-/// offer (`docs/UI.md` §4.3). Rows only inform. Nothing here deletes.
+/// offer. Rows only inform. Nothing here deletes.
 struct SystemDataPage: View {
     let model: SystemDataModel
     @Environment(AppModel.self) private var appModel

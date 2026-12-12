@@ -7,7 +7,7 @@ import Testing
 
 @testable import CleanerActions
 
-/// One test per rule in `.kiro/steering/safety.md` that `SafetyGate` enforces. Each test fails
+/// One test per safety rule that `SafetyGate` enforces. Each test fails
 /// if its check is removed from the gate. Rules 1, 11, 12 and 14 belong to the lint script and
 /// to the executors (task 3.3) and are not covered here.
 struct SafetyRulesTests {
@@ -751,7 +751,7 @@ struct SafetyRulesTests {
         }
     }
 
-    // MARK: Age and keep-newest (rule 3 of RULE_CATALOG: guards still hold at the door)
+    // MARK: Age and keep-newest (guards still hold at the door)
 
     @Test func minAge_oldFileIsAllowedAndRecentFileIsTooNew() async throws {
         try await withHarness { h in

@@ -4,7 +4,7 @@ import CleanerScanner
 import QuickLook
 import SwiftUI
 
-/// Smart Clean (`docs/UI.md` §4.2): scan, review grouped results, clean.
+/// Smart Clean: scan, review grouped results, clean.
 struct SmartCleanPage: View {
     @Bindable var model: SmartCleanModel
     @SwiftUI.Environment(AppModel.self) private var app

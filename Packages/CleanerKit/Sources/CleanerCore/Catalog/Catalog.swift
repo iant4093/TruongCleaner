@@ -1,8 +1,8 @@
 /// The rules the app ships. Built from the per-category files in this folder.
 ///
-/// A rule that is not listed in `docs/RULE_CATALOG.md` does not ship.
+/// Every rule the app can act on is listed here.
 public enum Catalog {
-    /// Every shipped rule, in catalog order (`docs/RULE_CATALOG.md` §4.1 to §4.10).
+    /// Every shipped rule, in catalog order.
     public static let all: [Rule] = CachesRules.all
         + LogsRules.all
         + TrashRules.all

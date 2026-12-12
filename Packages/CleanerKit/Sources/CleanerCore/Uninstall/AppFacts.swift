@@ -1,6 +1,6 @@
 import Foundation
 
-/// Who signed an app, as far as the code signature says (`docs/UNINSTALLER.md` §1).
+/// Who signed an app, as far as the code signature says.
 public enum AppSignature: Sendable, Hashable {
     /// Signed with Apple's own anchor (Apple's apps).
     case apple
@@ -108,7 +108,7 @@ enum BundleIDText {
     }
 
     /// Whether the identifier has at least three dot-separated, non-empty parts. Shorter ones
-    /// are matched by exact equality only (`docs/UNINSTALLER.md` §3, rule 1).
+    /// are matched by exact equality only.
     static func allowsSuffix(_ foldedID: String) -> Bool {
         let parts = foldedID.split(separator: ".", omittingEmptySubsequences: false)
         return parts.count >= 3 && !parts.contains { $0.isEmpty }

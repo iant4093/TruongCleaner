@@ -338,7 +338,7 @@ struct LeftoverFinderTests {
         }
     }
 
-    // MARK: Contents measured after matching (brief 9.4)
+    // MARK: Contents measured after matching
 
     @Test func aContainerWithDocumentsIsReview() async throws {
         try await withAppsHarness { harness in

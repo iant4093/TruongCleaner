@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Sidebar groups from `docs/UI.md` §3. The first group has no heading.
+/// Sidebar groups. The first group has no heading.
 enum PageGroup: CaseIterable, Identifiable {
     case top, clean, explore, manage
 
@@ -17,7 +17,7 @@ enum PageGroup: CaseIterable, Identifiable {
     }
 }
 
-/// The nine sidebar pages from `docs/UI.md` §3.
+/// The nine sidebar pages.
 enum Page: String, CaseIterable, Identifiable {
     case overview, smartClean, systemData, developer, largeFiles
     case spaceLens, applications
@@ -90,7 +90,7 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Plan wave that builds the real page (`docs/PLAN.md` §8).
+    /// Build wave in which the real page was added.
     var builtInWave: Int {
         switch self {
         case .overview: 2

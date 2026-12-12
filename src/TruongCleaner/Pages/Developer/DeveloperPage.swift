@@ -3,7 +3,7 @@ import CleanerCore
 import CleanerScanner
 import SwiftUI
 
-/// Developer (`docs/UI.md` §4.4): Xcode, simulators, package managers, Docker and project build folders.
+/// Developer: Xcode, simulators, package managers, Docker and project build folders.
 ///
 /// File rules are cleaned through Smart Clean's models, rows, clean bar, confirmation and result sheet.
 /// Rules that a tool carries out itself (Homebrew, Docker, simulators) show the exact command first.

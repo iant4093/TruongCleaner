@@ -48,7 +48,7 @@ struct SunburstGeometry: Equatable {
     }
 }
 
-/// Concentric-ring size chart for one scanned folder (`docs/UI.md` §4.6).
+/// Concentric-ring size chart for one scanned folder.
 ///
 /// Hover shows a label, a click on a folder slice opens it, and the center circle goes up one level.
 struct SunburstView: View {

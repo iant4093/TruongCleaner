@@ -34,7 +34,7 @@ enum ScanRun {
         /// Six, not eight. With `ATTR_CMNEXT_PRIVATESIZE` every file costs the kernel about 20 µs, and on
         /// a 14-core M3 Max the Smart Clean scan of a real home folder (1.1 M files in `~/Library/Caches`)
         /// took 6.5 s with 6 threads and 7.8 s with 8: the extra threads wait on each other inside APFS.
-        /// 4 threads took 7.9 s and 5 took 6.8 s (task 2.7, `docs/EVIDENCE.md`).
+        /// 4 threads took 7.9 s and 5 took 6.8 s.
         static let maxThreads = 6
 
         /// Threads all walks of one scan may use together on a Mac with `cores` cores.

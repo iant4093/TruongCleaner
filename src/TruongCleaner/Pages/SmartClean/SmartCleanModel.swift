@@ -26,7 +26,7 @@ struct SmartCleanScope: Sendable {
     static let smartClean = SmartCleanScope()
 }
 
-/// Runs a Smart Clean scan, holds what it found, and drives the clean (`docs/UI.md` §4.2).
+/// Runs a Smart Clean scan, holds what it found, and drives the clean.
 ///
 /// Scanning, cleaning, Put Back and Free Space Now all run off the main actor. This class holds
 /// display data and the user's choices. Every deletion goes through `CleanerActions.Cleaner`.

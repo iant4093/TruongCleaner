@@ -1,6 +1,6 @@
 import Foundation
 
-/// Rules from `docs/RULE_CATALOG.md` §4.7 (Mail and Messages), in catalog order.
+/// Rules for Mail and Messages, in catalog order.
 ///
 /// Mail's and Messages' own data stays protected (`~/Library/Mail`, `~/Library/Messages`). The two
 /// Messages folders that `messagesPreviews` cleans are carved out of that protection on purpose.

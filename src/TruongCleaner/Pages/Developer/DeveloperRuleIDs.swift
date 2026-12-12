@@ -1,6 +1,6 @@
 import CleanerCore
 
-/// Which catalog rules each section of the Developer page shows (`docs/RULE_CATALOG.md` §4.6).
+/// Which catalog rules each section of the Developer page shows.
 enum DeveloperRuleIDs {
     /// File rules in the Xcode section, in display order.
     static let xcode = [

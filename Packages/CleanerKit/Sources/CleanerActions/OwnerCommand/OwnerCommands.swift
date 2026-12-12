@@ -79,7 +79,7 @@ public struct OwnerCommandDefinition: Sendable, Hashable {
     }
 }
 
-/// The allow-list of owner commands (`safety.md` rule 14).
+/// The allow-list of owner commands.
 public enum OwnerCommands {
     private static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
     /// Homebrew on Apple silicon, `/usr/local/bin`, then pnpm's own installer (`~/Library/pnpm`).
