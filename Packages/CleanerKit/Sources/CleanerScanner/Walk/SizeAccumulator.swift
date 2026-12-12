@@ -62,6 +62,8 @@ final class SizeAccumulator: Sendable {
     private struct State {
         var records: [NodeRecord] = []
         var totals: [Totals] = []
+        /// Entries of each node's folder that got no node (``WalkOptions/fileNodesPerFolder``). Not rolled up.
+        var omitted: [Int] = []
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -71,6 +73,7 @@ final class SizeAccumulator: Sendable {
         state.withLock { state in
             state.records.append(record)
             state.totals.append(initial)
+            state.omitted.append(0)
             return state.records.count - 1
         }
     }
@@ -84,9 +87,18 @@ final class SizeAccumulator: Sendable {
         }
     }
 
+    /// Notes that `count` entries directly inside a kept folder got no node of their own.
+    func addOmitted(_ count: Int, to node: Int) {
+        guard count > 0 else { return }
+        state.withLock { state in
+            guard state.omitted.indices.contains(node) else { return }
+            state.omitted[node] += count
+        }
+    }
+
     /// Rolls children into parents and returns the nodes sorted by depth, then path.
     func finish() -> [NodeTotal] {
-        let (records, rolled) = state.withLock { state -> ([NodeRecord], [Totals]) in
+        let (records, rolled, omitted) = state.withLock { state -> ([NodeRecord], [Totals], [Int]) in
             var totals = state.totals
             for index in stride(from: state.records.count - 1, to: 0, by: -1) {
                 let parent = state.records[index].parent
@@ -94,16 +106,17 @@ final class SizeAccumulator: Sendable {
                     totals[parent].merge(totals[index])
                 }
             }
-            return (state.records, totals)
+            return (state.records, totals, state.omitted)
         }
         var nodes: [NodeTotal] = []
         nodes.reserveCapacity(records.count)
-        for (record, total) in zip(records, rolled) {
+        for (index, record) in records.enumerated() {
+            let total = rolled[index]
             nodes.append(
                 NodeTotal(
                     url: record.url, depth: record.depth, id: record.id, kind: record.kind, flags: record.flags,
                     allocatedBytes: total.allocated, privateBytes: total.privateBytes, fileCount: total.files,
-                    newestModification: packedTimeToDate(total.newest)))
+                    newestModification: packedTimeToDate(total.newest), omittedChildren: omitted[index]))
         }
         // `url.path` builds a new string each call: compute it once per node, not once per comparison.
         var keyed = nodes.map { (path: $0.url.path, node: $0) }
@@ -228,6 +241,62 @@ struct TopFiles {
             if right < heap.count, isSmaller(right, smallest) { smallest = right }
             if smallest == parent { return }
             heap.swapAt(parent, smallest)
+            parent = smallest
+        }
+    }
+}
+
+/// The largest non-folder entries of one folder while it is read, as a min-heap on allocated bytes
+/// (``WalkOptions/fileNodesPerFolder``). They become nodes once the whole folder has been read.
+struct KeptFiles {
+    private(set) var entries: [(record: NodeRecord, totals: Totals)] = []
+
+    /// Whether an entry of this size would be kept. Check this before building a URL.
+    func accepts(allocated: Int64, capacity: Int) -> Bool {
+        guard capacity > 0 else { return false }
+        guard entries.count >= capacity, let smallest = entries.first else { return true }
+        return allocated > smallest.totals.allocated
+    }
+
+    /// Adds an entry. When the list is full, returns the totals of the entry that left it (the smallest,
+    /// or this one), so the caller can add them to the folder.
+    mutating func insert(_ record: NodeRecord, totals: Totals, capacity: Int) -> Totals? {
+        guard capacity > 0 else { return totals }
+        if entries.count < capacity {
+            entries.append((record: record, totals: totals))
+            siftUp(entries.count - 1)
+            return nil
+        }
+        guard let smallest = entries.first, totals.allocated > smallest.totals.allocated else { return totals }
+        entries[0] = (record: record, totals: totals)
+        siftDown(0)
+        return smallest.totals
+    }
+
+    private func isSmaller(_ lhs: Int, _ rhs: Int) -> Bool {
+        entries[lhs].totals.allocated < entries[rhs].totals.allocated
+    }
+
+    private mutating func siftUp(_ start: Int) {
+        var child = start
+        while child > 0 {
+            let parent = (child - 1) / 2
+            guard isSmaller(child, parent) else { return }
+            entries.swapAt(child, parent)
+            child = parent
+        }
+    }
+
+    private mutating func siftDown(_ start: Int) {
+        var parent = start
+        while true {
+            let left = parent * 2 + 1
+            let right = left + 1
+            var smallest = parent
+            if left < entries.count, isSmaller(left, smallest) { smallest = left }
+            if right < entries.count, isSmaller(right, smallest) { smallest = right }
+            if smallest == parent { return }
+            entries.swapAt(parent, smallest)
             parent = smallest
         }
     }

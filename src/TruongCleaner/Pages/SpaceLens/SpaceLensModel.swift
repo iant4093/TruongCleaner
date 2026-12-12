@@ -21,8 +21,10 @@ final class SpaceLensModel {
     }
 
     /// Walk settings from the brief: three levels of totals, no largest-files list. Threads come from the
-    /// process-wide budget (`SharedBudgetWalk`), shared with the other pages' scans.
-    private static let walkOptions = WalkOptions(totalsDepth: 3, topFilesCount: 0)
+    /// process-wide budget (`SharedBudgetWalk`), shared with the other pages' scans. Only the largest files
+    /// of each folder can be shown, so only those get a node: a folder with a million files stays cheap.
+    private static let walkOptions = WalkOptions(
+        totalsDepth: 3, topFilesCount: 0, fileNodesPerFolder: LensTree.maxChildren)
     /// Most scanned folders kept for the session. The least recently shown is dropped first.
     private static let cacheLimit = 16
     /// The Data volume, where everything users keep on "Macintosh HD" lives.

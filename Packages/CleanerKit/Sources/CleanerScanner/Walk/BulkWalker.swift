@@ -114,6 +114,7 @@ private final class WalkRun: Sendable {
             progress: ProgressReporter(interval: options.progressInterval, callback: progress),
             rootFSID: rootFSID, rootVolume: rootVolume, totalsDepth: max(0, options.totalsDepth),
             topFilesCapacity: max(0, options.topFilesCount),
+            fileNodesPerFolder: options.fileNodesPerFolder.map { max(0, $0) },
             handoffLimit: maxWorkers > 1 ? maxWorkers : 0,
             prune: PrunePlan(options), descent: options.descent,
             extras: budget == nil || maxWorkers == 1 ? nil : ExtraWorkers(), budget: budget)
