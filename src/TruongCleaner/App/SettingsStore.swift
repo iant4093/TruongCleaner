@@ -88,6 +88,8 @@ final class SettingsStore {
     static let disabledRulesKey = "disabledRules"
     static let deleteModeKey = "deleteMode"
     static let autoUpdateCheckKey = "checkForUpdatesAutomatically"
+    /// `UserDefaults` key for installing signed updates by themselves.
+    static let autoUpdateInstallKey = "installUpdatesAutomatically"
     /// `UserDefaults` key for the project folders, a JSON array of absolute paths.
     static let projectFoldersKey = "projectFolders"
 
@@ -99,6 +101,11 @@ final class SettingsStore {
     /// Whether the app asks GitHub once a day if a newer build exists.
     var checksForUpdatesAutomatically: Bool {
         didSet { defaults.set(checksForUpdatesAutomatically, forKey: Self.autoUpdateCheckKey) }
+    }
+
+    /// Whether a signed update installs by itself at a quiet moment. Off until the user turns it on.
+    var installsUpdatesAutomatically: Bool {
+        didSet { defaults.set(installsUpdatesAutomatically, forKey: Self.autoUpdateInstallKey) }
     }
 
     /// IDs of rules the user turned off.
@@ -133,6 +140,7 @@ final class SettingsStore {
         self.storage = ExclusionsStorage(fileURL: exclusionsFile)
         self.deleteMode = defaults.string(forKey: Self.deleteModeKey).flatMap(DeleteModeSetting.init) ?? .trash
         self.checksForUpdatesAutomatically = defaults.object(forKey: Self.autoUpdateCheckKey) as? Bool ?? true
+        self.installsUpdatesAutomatically = defaults.bool(forKey: Self.autoUpdateInstallKey)
         self.disabledRuleIDs = Self.readDisabledRules(from: defaults)
         self.projectFolders = Self.readProjectFolders(from: defaults)
         self.loadTask = Task { [storage] in
