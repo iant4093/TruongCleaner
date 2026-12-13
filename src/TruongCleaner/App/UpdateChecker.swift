@@ -347,7 +347,7 @@ final class UpdateChecker {
     }
 
     private func sleepAutomatic(_ seconds: TimeInterval) async {
-        let sleeper = Task { try? await Task.sleep(for: .seconds(seconds)) }
+        let sleeper = Task { _ = try? await Task.sleep(for: .seconds(seconds)) }
         autoSleep = sleeper
         await sleeper.value
         autoSleep = nil
