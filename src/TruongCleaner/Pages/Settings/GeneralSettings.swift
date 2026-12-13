@@ -29,11 +29,27 @@ struct GeneralSettings: View {
                 Toggle("Check for updates automatically", isOn: $settings.checksForUpdatesAutomatically)
                 Text(
                     "Once a day (hourly while a new build waits for its signature), "
-                        + "TruongCleaner asks GitHub for the newest build. "
-                        + "It sends nothing else and installs an update only when you press Install Update."
+                        + "TruongCleaner asks GitHub for the newest build. It sends nothing else."
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+                Toggle("Install updates automatically", isOn: $settings.installsUpdatesAutomatically)
+                    .disabled(!settings.checksForUpdatesAutomatically)
+                    .onChange(of: settings.installsUpdatesAutomatically) { updates.wakeAutomaticUpdates() }
+                Text(
+                    "Installs a new signed build once you have been away from the Mac for 10 minutes "
+                        + "and no clean is running. TruongCleaner reopens without taking focus. "
+                        + "When this is off, an update installs only when you press Install Update."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                if settings.installsUpdatesAutomatically, settings.checksForUpdatesAutomatically,
+                   let line = updates.autoStatus {
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 LabeledContent("This version") { Text(UpdateChecker.versionText) }
                 LabeledContent("Last checked") {

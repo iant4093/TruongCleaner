@@ -175,6 +175,20 @@ final class UpdateChecker {
     /// Check Now was pressed while an automatic check was running; that check reports its result.
     @ObservationIgnored private var manualWaiting = false
 
+    /// What the automatic install is doing, for the line under its toggle; `nil` when there is
+    /// nothing to say.
+    private(set) var autoStatus: String?
+    /// No keyboard or mouse input for this long before an update installs by itself.
+    static let quietFor: TimeInterval = 10 * 60
+    /// A build whose automatic install failed is tried again after this long.
+    static let retryAfterFailure: TimeInterval = 6 * 60 * 60
+    static let autoFailedBuildKey = "updateAutoFailedBuild"
+    static let autoFailedAtKey = "updateAutoFailedAt"
+    @ObservationIgnored private var autoTask: Task<Void, Never>?
+    @ObservationIgnored private var autoSleep: Task<Void, Never>?
+    /// True while the running install was started by the automatic schedule.
+    @ObservationIgnored private var autoInstalling = false
+
     /// Shown when Install Update is blocked, and when an update stops because work started meanwhile.
     static let busyMessage = "Wait for the clean to finish, then install the update."
 
@@ -306,6 +320,109 @@ final class UpdateChecker {
         }
     }
 
+    // MARK: Automatic install
+
+    /// Starts the automatic install schedule once, at launch. It only sleeps between looks, and
+    /// does nothing while the toggle is off. Debug builds never install by themselves.
+    func startAutomaticUpdates() {
+        #if DEBUG
+            return
+        #else
+            guard autoTask == nil else { return }
+            autoTask = Task { [weak self] in
+                // Launch work goes first.
+                await self?.sleepAutomatic(3 * 60)
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    let wait = await self.automaticStep()
+                    await self.sleepAutomatic(wait)
+                }
+            }
+        #endif
+    }
+
+    /// Looks again now, for example right after the toggle is turned on.
+    func wakeAutomaticUpdates() {
+        autoSleep?.cancel()
+    }
+
+    private func sleepAutomatic(_ seconds: TimeInterval) async {
+        let sleeper = Task { try? await Task.sleep(for: .seconds(seconds)) }
+        autoSleep = sleeper
+        await sleeper.value
+        autoSleep = nil
+    }
+
+    /// One look. Installs the newest signed build when nothing is running and nobody has used the
+    /// Mac for ``quietFor``; returns how long to wait before the next look.
+    private func automaticStep() async -> TimeInterval {
+        guard settings.installsUpdatesAutomatically, settings.checksForUpdatesAutomatically else {
+            autoStatus = nil
+            return 60 * 60
+        }
+        await checkIfDue()
+        guard let release = latest, release.assets != nil, !latestIsUnsigned else {
+            autoStatus = latest == nil ? "Up to date." : nil
+            return 60 * 60
+        }
+        let build = "Build \(release.buildNumber)"
+        if let retryIn = failureRetryDelay(for: release.buildNumber) {
+            if autoStatus == nil { autoStatus = "\(build) didn't install. It tries again in a few hours." }
+            return max(retryIn, 60)
+        }
+        if isInstalling { return 10 * 60 }
+        if isBusy() {
+            autoStatus = "\(build) is ready. Waiting for the clean to finish."
+            return 5 * 60
+        }
+        if let blocker = installBlocker {
+            // The app cannot replace itself where it is; nothing changes that by waiting.
+            autoStatus = "\(build) can't install by itself: \(blocker)"
+            return 6 * 60 * 60
+        }
+        let idle = Self.secondsSinceLastInput()
+        if idle < Self.quietFor {
+            autoStatus = "\(build) is ready. Waiting until you have been away for 10 minutes."
+            return min(max(Self.quietFor - idle + 5, 60), 15 * 60)
+        }
+
+        autoStatus = "Installing \(build)…"
+        autoInstalling = true
+        defer { autoInstalling = false }
+        install()
+        await installTask?.value
+        switch installState {
+        case .failed(let message) where message == Self.busyMessage:
+            // A clean started during the download: wait for the next quiet moment.
+            installState = .idle
+            autoStatus = "\(build) is ready. Waiting for the clean to finish."
+            return 10 * 60
+        case .failed(let message):
+            defaults.set(release.buildNumber, forKey: Self.autoFailedBuildKey)
+            defaults.set(Date.now, forKey: Self.autoFailedAtKey)
+            autoStatus = "\(build) didn't install (\(message)). It tries again in a few hours."
+            return Self.retryAfterFailure
+        default:
+            autoStatus = nil
+            return 60 * 60
+        }
+    }
+
+    /// How long until a build whose automatic install failed may be tried again, or `nil`.
+    private func failureRetryDelay(for build: Int) -> TimeInterval? {
+        guard defaults.integer(forKey: Self.autoFailedBuildKey) == build,
+              let failedAt = defaults.object(forKey: Self.autoFailedAtKey) as? Date
+        else { return nil }
+        let remaining = Self.retryAfterFailure - Date.now.timeIntervalSince(failedAt)
+        return remaining > 0 ? remaining : nil
+    }
+
+    /// Seconds since the last keyboard, mouse or trackpad input in this login session.
+    private nonisolated static func secondsSinceLastInput() -> TimeInterval {
+        guard let anyInput = CGEventType(rawValue: ~0) else { return 0 }
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+    }
+
     // MARK: Private
 
     /// `stat` and `access` on the app's folder, off the main actor.
@@ -363,6 +480,8 @@ final class UpdateChecker {
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true
+        // After an automatic install the new copy opens behind what the user is doing.
+        configuration.activates = !autoInstalling
         do {
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
             NSApp.terminate(nil)

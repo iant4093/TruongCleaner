@@ -66,6 +66,7 @@ final class AppModel {
         self.trash = TrashModel(services: services, settings: settings)
         self.cleanHistory = HistoryModel(services: services)
         self.updates.isBusy = { [weak self] in self?.isBusy ?? false }
+        self.updates.startAutomaticUpdates()
     }
 
     /// True while something is changing the disk or running an owner command: a clean (Smart Clean or
