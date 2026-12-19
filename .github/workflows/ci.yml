@@ -46,6 +46,8 @@ jobs:
     name: Lint, tests, app build and packaging
     runs-on: xcode-27
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: read
     steps:
@@ -53,12 +55,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify Xcode and SDK
+        id: version
         run: |
           xcodebuild -version
           sdk="$(xcrun --sdk macosx --show-sdk-version)"
           echo "macOS SDK $sdk"
           test "${sdk%%.*}" -ge 27
           printf 'TRUONGCLEANER_BUILD_NUMBER=%s\n' "$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          # Version is MAJOR.MINOR from the Xcode project (change those by hand) plus the build run number.
+          base="$(grep -m1 -oE 'MARKETING_VERSION = [0-9]+\.[0-9]+' TruongCleaner.xcodeproj/project.pbxproj | grep -oE '[0-9]+\.[0-9]+$')"
+          test -n "$base"
+          printf 'TRUONGCLEANER_MARKETING_VERSION=%s\n' "$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "version=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
       # Lint and Mac-hosted tests share this job (one Mac instead of two).
       - name: Toolchain
         run: |
@@ -207,10 +215,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github
       - name: Release notes from commit messages
-        # The same list shows in the app's update prompt. Compared with the previous build-N tag.
+        # The same list shows in the app's update prompt. Compared with the previous release tag.
         run: |
           cd history
-          prev="$(git describe --tags --abbrev=0 --match 'build-*' HEAD 2>/dev/null || true)"
+          prev="$(git describe --tags --abbrev=0 --match 'v*' --match 'build-*' HEAD 2>/dev/null || true)"
           git log "${prev:+$prev..}HEAD" --no-merges --pretty='- %s' -n 60 \
             | grep -viE '^- (merge|wip|bump )' > ../release-notes.md || true
           [ -s ../release-notes.md ] || echo '- Maintenance release' > ../release-notes.md
@@ -227,10 +235,12 @@ jobs:
             echo 'A newer commit is on main; its successful build will publish instead.'
             exit 0
           fi
-          # The tag stays build-N: the in-app updater reads the build number from it.
-          tag="build-$GITHUB_RUN_NUMBER"
           build="$((1000 + GITHUB_RUN_NUMBER))"
           version="$(tr -cd '0-9.' < ../meta/VERSION)"
+          # vMAJOR.MINOR.N with N = run number: the in-app updater reads the build
+          # number from the last part. Older copies reach this through the last build-N release.
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.${GITHUB_RUN_NUMBER}$ ]] || { echo "Unexpected version $version"; exit 1; }
+          tag="v$version"
           {
             echo "## What's new"
             echo
@@ -252,7 +262,7 @@ jobs:
             fi
           else
             gh release create "$tag" --draft --target "$GITHUB_SHA" \
-              --title "TruongCleaner $version · Build $build" \
+              --title "TruongCleaner $version" \
               --notes-file ../notes.md
           fi
           assets=(TruongCleaner.dmg TruongCleaner.zip install.sh TruongCleaner.dSYM.zip SHA256SUMS)
