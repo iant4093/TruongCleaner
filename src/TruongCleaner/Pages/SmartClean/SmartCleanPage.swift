@@ -61,7 +61,7 @@ struct SmartCleanPage: View {
             } header: {
                 Text("What is checked")
             } footer: {
-                Text("Nothing is removed until you review the results and choose Clean.")
+                Text("Nothing is removed until you choose Clean.")
             }
 
             Section {

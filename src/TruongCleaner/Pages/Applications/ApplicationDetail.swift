@@ -106,7 +106,7 @@ struct ApplicationDetail: View {
                 } header: {
                     Text("Needs an administrator")
                 } footer: {
-                    Text("These are shown for your information. TruongCleaner does not change /Library.")
+                    Text("Shown only. TruongCleaner does not change /Library.")
                 }
             }
 
