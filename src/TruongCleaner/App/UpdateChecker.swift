@@ -6,7 +6,7 @@ import os
 
 /// A published build, read from the GitHub Releases API.
 nonisolated struct ReleaseInfo: Equatable, Sendable {
-    /// Build number inside the tag (`build-N` gives N).
+    /// Build number inside the tag: `build-N` and `v1.0.N` both give N.
     let tagNumber: Int
     /// Release title.
     let name: String
@@ -50,7 +50,7 @@ nonisolated enum ReleaseParser {
         let browser_download_url: String
     }
 
-    /// Reads the release list (`/releases`). Drafts, prereleases, entries whose tag is not `build-N`
+    /// Reads the release list (`/releases`). Drafts, prereleases, entries whose tag is not `build-N` or `vX.Y.N`
     /// and entries whose page is not an https github.com URL (the app only ever opens that) are left
     /// out. Returns `nil` only when the JSON is not a list at all.
     static func parseList(_ data: Data) -> [ReleaseInfo]? {
@@ -70,9 +70,21 @@ nonisolated enum ReleaseParser {
         return newer.first(where: { $0.assets?.signature != nil }) ?? newer.first
     }
 
+    /// The build number in a release tag: `build-N` (older releases) or `vMAJOR.MINOR.N`, where the
+    /// last number is the build. `nil` for any other tag.
+    static func tagNumber(_ tag: String) -> Int? {
+        if tag.hasPrefix("build-") {
+            return Int(tag.dropFirst("build-".count))
+        }
+        guard tag.hasPrefix("v") else { return nil }
+        let parts = tag.dropFirst().split(separator: ".", omittingEmptySubsequences: false)
+        let isDigits = { (part: Substring) in !part.isEmpty && part.allSatisfy { ("0"..."9").contains($0) } }
+        guard parts.count == 3, parts.allSatisfy(isDigits) else { return nil }
+        return Int(parts[2])
+    }
+
     private static func release(from payload: Payload) -> ReleaseInfo? {
-        guard payload.tag_name.hasPrefix("build-"),
-              let number = Int(payload.tag_name.dropFirst("build-".count)),
+        guard let number = tagNumber(payload.tag_name),
               number >= 0,
               let url = URL(string: payload.html_url),
               url.scheme == "https",
