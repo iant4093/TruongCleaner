@@ -167,6 +167,7 @@ struct OverviewPage: View {
         LabeledContent(title) {
             HStack(spacing: 6) {
                 Text(value)
+                    .rollingNumber(value)
                     .accessibilityLabel(spoken ?? value)
                 InfoButton(subject: title, text: info)
             }
