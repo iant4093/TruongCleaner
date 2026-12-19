@@ -68,10 +68,11 @@ private func openReadOnly(_ url: URL) throws -> Int32 {
     return descriptor
 }
 
-/// Polls `check` for up to `seconds`, because a child needs a moment to open its files.
+/// Polls `check` for up to `seconds` (scaled by `TC_TIMING_SLACK` on busy CI runners, where another
+/// test's process can stay unreadable for longer), because a child needs a moment to open its files.
 private func eventually(seconds: Double = 5, _ check: () async -> Bool) async -> Bool {
-    let deadline = Date().addingTimeInterval(seconds)
-    while Date() < deadline {
+    let deadline = ContinuousClock.now + timingBudget(.seconds(seconds))
+    while ContinuousClock.now < deadline {
         // Owner answers are kept for a moment; forget them so every look is fresh.
         ProcessOwnerMatcher.cache.removeAll()
         if await check() { return true }
