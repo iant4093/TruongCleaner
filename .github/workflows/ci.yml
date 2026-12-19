@@ -7,6 +7,9 @@ on:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  schedule:
+    # Monthly build and test of main (never published), so a repo left alone still shows if it stops building.
+    - cron: "17 16 3 * *"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Newer commits replace older runs, on main too; the newest main build publishes.
+  cancel-in-progress: true
 
 jobs:
   quality:
@@ -46,6 +50,8 @@ jobs:
     name: Lint, tests, app build and packaging
     runs-on: xcode-27
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: read
     steps:
@@ -53,12 +59,18 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify Xcode and SDK
+        id: version
         run: |
           xcodebuild -version
           sdk="$(xcrun --sdk macosx --show-sdk-version)"
           echo "macOS SDK $sdk"
           test "${sdk%%.*}" -ge 27
           printf 'TRUONGCLEANER_BUILD_NUMBER=%s\n' "$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          # Version is MAJOR.MINOR from the Xcode project (change those by hand) plus the build run number.
+          base="$(grep -m1 -oE 'MARKETING_VERSION = [0-9]+\.[0-9]+' TruongCleaner.xcodeproj/project.pbxproj | grep -oE '[0-9]+\.[0-9]+$')"
+          test -n "$base"
+          printf 'TRUONGCLEANER_MARKETING_VERSION=%s\n' "$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "version=$base.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
       # Lint and Mac-hosted tests share this job (one Mac instead of two).
       - name: Toolchain
         run: |
@@ -122,7 +134,7 @@ jobs:
   attest:
     name: Build provenance
     needs: [app]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that can mint an OIDC token; it runs no repository scripts.
@@ -144,7 +156,7 @@ jobs:
     name: Publish latest build
     # Build numbers are 1000 + this workflow's run number: never rename ci.yml.
     needs: [quality, app, attest]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -207,10 +219,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github
       - name: Release notes from commit messages
-        # The same list shows in the app's update prompt. Compared with the previous build-N tag.
+        # The same list shows in the app's update prompt. Compared with the previous release tag.
         run: |
           cd history
-          prev="$(git describe --tags --abbrev=0 --match 'build-*' HEAD 2>/dev/null || true)"
+          prev="$(git describe --tags --abbrev=0 --match 'v*' --match 'build-*' HEAD 2>/dev/null || true)"
           git log "${prev:+$prev..}HEAD" --no-merges --pretty='- %s' -n 60 \
             | grep -viE '^- (merge|wip|bump )' > ../release-notes.md || true
           [ -s ../release-notes.md ] || echo '- Maintenance release' > ../release-notes.md
@@ -227,10 +239,12 @@ jobs:
             echo 'A newer commit is on main; its successful build will publish instead.'
             exit 0
           fi
-          # The tag stays build-N: the in-app updater reads the build number from it.
-          tag="build-$GITHUB_RUN_NUMBER"
           build="$((1000 + GITHUB_RUN_NUMBER))"
           version="$(tr -cd '0-9.' < ../meta/VERSION)"
+          # vMAJOR.MINOR.N with N = run number: the in-app updater reads the build
+          # number from the last part. Older copies reach this through the last build-N release.
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.${GITHUB_RUN_NUMBER}$ ]] || { echo "Unexpected version $version"; exit 1; }
+          tag="v$version"
           {
             echo "## What's new"
             echo
@@ -252,10 +266,37 @@ jobs:
             fi
           else
             gh release create "$tag" --draft --target "$GITHUB_SHA" \
-              --title "TruongCleaner $version · Build $build" \
+              --title "TruongCleaner $version" \
               --notes-file ../notes.md
           fi
           assets=(TruongCleaner.dmg TruongCleaner.zip install.sh TruongCleaner.dSYM.zip SHA256SUMS)
           if [ -f SHA256SUMS.sig ]; then assets+=(SHA256SUMS.sig); fi
           gh release upload "$tag" "${assets[@]}" --clobber
           gh release edit "$tag" --draft=false --latest
+
+  automerge:
+    name: Merge passing grouped Dependabot update
+    needs: [quality, app]
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # Only the weekly grouped GitHub Actions update.
+          case "$BRANCH" in
+            dependabot/github_actions/actions-*) ;;
+            *) echo "Not a grouped update; leaving it open."; exit 0 ;;
+          esac
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA"
+

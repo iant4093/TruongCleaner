@@ -46,6 +46,10 @@ build_config() {
     esac
     overrides+=("CURRENT_PROJECT_VERSION=$TRUONGCLEANER_BUILD_NUMBER")
   fi
+  if [ -n "${TRUONGCLEANER_MARKETING_VERSION:-}" ]; then
+    [[ "$TRUONGCLEANER_MARKETING_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid TRUONGCLEANER_MARKETING_VERSION" >&2; return 2; }
+    overrides+=("MARKETING_VERSION=$TRUONGCLEANER_MARKETING_VERSION")
+  fi
 
   xcodebuild \
     -project "$PROJECT" \
