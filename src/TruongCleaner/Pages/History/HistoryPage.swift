@@ -100,6 +100,7 @@ struct HistoryPage: View {
                     Divider()
                     Label(message.text, systemImage: message.isError ? "exclamationmark.triangle" : "checkmark.circle")
                         .foregroundStyle(message.isError ? Color.orange : Color.secondary)
+                        .doneBounce(message.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 8)

@@ -32,6 +32,7 @@ struct CleanBar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(summary)
                         .font(.callout.weight(.medium))
+                        .rollingNumber(summary)
                     if let detail {
                         Text(detail)
                             .font(.caption)
@@ -77,8 +78,10 @@ struct CleanProgressBar: View {
             if total > 0 {
                 ProgressView(value: Double(done), total: Double(total))
                     .frame(width: 140)
+                    .motion(Motion.quick, value: done)
                     .accessibilityLabel("Cleaning progress")
                 Text("Cleaning \(done.formatted()) of \(total.formatted())")
+                    .rollingNumber(done)
             } else {
                 ProgressView()
                     .controlSize(.small)
