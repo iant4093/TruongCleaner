@@ -16,7 +16,7 @@ struct ApplicationsPage: View {
                 symbol: Page.applications.symbol,
                 color: Page.applications.color,
                 title: Page.applications.title,
-                subtitle: "Remove an app together with the files it left in your Library."
+                subtitle: "Remove an app and its leftover files."
             )
             .padding(.horizontal, 24)
             .padding(.top, 20)

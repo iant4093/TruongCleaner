@@ -35,7 +35,7 @@ struct LargeFilesPage: View {
                     symbol: Page.largeFiles.symbol,
                     color: Page.largeFiles.color,
                     title: Page.largeFiles.title,
-                    subtitle: "Find big files you have not changed in a while."
+                    subtitle: "Big files you have not used lately."
                 )
             }
 
