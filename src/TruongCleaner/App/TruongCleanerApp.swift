@@ -22,6 +22,7 @@ struct TruongCleanerApp: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .appTheme(windowWash: true)
                 .modifier(ActivationChecks(model: model))
                 .modifier(LaunchActions(model: model, launch: launch))
         }
@@ -34,6 +35,7 @@ struct TruongCleanerApp: App {
         Settings {
             SettingsView()
                 .environment(model)
+                .appTheme()
                 .modifier(ActivationChecks(model: model))
         }
     }

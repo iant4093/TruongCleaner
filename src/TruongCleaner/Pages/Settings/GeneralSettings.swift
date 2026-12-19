@@ -10,6 +10,10 @@ struct GeneralSettings: View {
         let updates = model.updates
 
         Form {
+            Section("Theme") {
+                ThemePicker()
+            }
+
             Section("Cleaning") {
                 Picker("When cleaning", selection: $settings.deleteMode) {
                     ForEach(DeleteModeSetting.allCases) { mode in
