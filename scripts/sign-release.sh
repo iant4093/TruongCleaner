@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs a published release so the app will install it as an in-app update.
-#   scripts/sign-release.sh <tag> [--replace]        for example: scripts/sign-release.sh build-36
+#   scripts/sign-release.sh <tag> [--replace]        for example: scripts/sign-release.sh v1.0.36
 #
 # CI signs each release itself once the UPDATE_SIGNING_KEY secret is set
 # (swift scripts/release-key.swift setup-ci). Use this only for a build that was published
@@ -34,7 +34,7 @@ for arg in "$@"; do
   esac
 done
 [ -n "$TAG" ] || fail "missing tag. Usage: scripts/sign-release.sh <tag> [--replace]"
-[[ "$TAG" =~ ^build-[0-9]+$ ]] || fail "the tag must look like build-36 (got '$TAG')."
+[[ "$TAG" =~ ^(build-[0-9]+|v[0-9]+\.[0-9]+\.[0-9]+)$ ]] || fail "the tag must look like v1.0.36 or build-36 (got '$TAG')."
 
 command -v gh >/dev/null 2>&1 || fail "the GitHub CLI (gh) is not installed."
 
@@ -94,4 +94,4 @@ else
     || fail "the upload failed. Check the release page."
   say "Uploaded SHA256SUMS.sig to $TAG."
 fi
-say "Done. Build ${TAG#build-} can now be installed from inside the app."
+say "Done. $TAG can now be installed from inside the app."
