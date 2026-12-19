@@ -7,6 +7,9 @@ on:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  schedule:
+    # Monthly build and test of main (never published), so a repo left alone still shows if it stops building.
+    - cron: "17 16 3 * *"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Newer commits replace older runs, on main too; the newest main build publishes.
+  cancel-in-progress: true
 
 jobs:
   quality:
@@ -130,7 +134,7 @@ jobs:
   attest:
     name: Build provenance
     needs: [app]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that can mint an OIDC token; it runs no repository scripts.
@@ -152,7 +156,7 @@ jobs:
     name: Publish latest build
     # Build numbers are 1000 + this workflow's run number: never rename ci.yml.
     needs: [quality, app, attest]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -269,3 +273,30 @@ jobs:
           if [ -f SHA256SUMS.sig ]; then assets+=(SHA256SUMS.sig); fi
           gh release upload "$tag" "${assets[@]}" --clobber
           gh release edit "$tag" --draft=false --latest
+
+  automerge:
+    name: Merge passing grouped Dependabot update
+    needs: [quality, app]
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # Only the weekly grouped GitHub Actions update.
+          case "$BRANCH" in
+            dependabot/github_actions/actions-*) ;;
+            *) echo "Not a grouped update; leaving it open."; exit 0 ;;
+          esac
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" -f merge_method=squash -f sha="$HEAD_SHA"
+
