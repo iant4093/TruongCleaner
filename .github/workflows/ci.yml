@@ -3,7 +3,10 @@ name: CI and app release
 on:
   push:
     branches: [main]
+    # README, docs and screenshot changes don't need a build.
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   workflow_dispatch:
 
 permissions:
@@ -39,14 +42,24 @@ jobs:
         with:
           category: /language:actions
 
-  logic:
-    name: SwiftLint, safety checks and package tests
+  app:
+    name: Lint, tests, app build and packaging
     runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Verify Xcode and SDK
+        run: |
+          xcodebuild -version
+          sdk="$(xcrun --sdk macosx --show-sdk-version)"
+          echo "macOS SDK $sdk"
+          test "${sdk%%.*}" -ge 27
+          printf 'TRUONGCLEANER_BUILD_NUMBER=%s\n' "$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      # Lint and Mac-hosted tests share this job (one Mac instead of two).
       - name: Toolchain
         run: |
           xcodebuild -version
@@ -63,32 +76,6 @@ jobs:
           TC_TIMING_SLACK: "10"
           TC_TEST_PARALLEL: "0"
         run: bash scripts/test.sh package
-      - name: Upload test logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-test-logs
-          path: build/logs/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  app:
-    name: App build, analysis and packaging
-    runs-on: xcode-27
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Verify Xcode and SDK
-        run: |
-          xcodebuild -version
-          sdk="$(xcrun --sdk macosx --show-sdk-version)"
-          echo "macOS SDK $sdk"
-          test "${sdk%%.*}" -ge 27
-          printf 'TRUONGCLEANER_BUILD_NUMBER=%s\n' "$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
       - name: Debug and Release builds
         run: bash scripts/build.sh all
       - name: Xcode static analysis
@@ -156,7 +143,7 @@ jobs:
   release:
     name: Publish latest build
     # Build numbers are 1000 + this workflow's run number: never rename ci.yml.
-    needs: [quality, logic, app, attest]
+    needs: [quality, app, attest]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
