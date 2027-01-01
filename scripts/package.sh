@@ -108,13 +108,18 @@ case "$DIST" in "$ROOT"/dist) ;; *) die "unexpected dist dir $DIST" ;; esac
 
 /usr/bin/ditto -c -k --keepParent "$APP" "$DIST/$APP_NAME.zip" || die "zip failed"
 
-STAGE="$PKG_DIR/dmg-stage"
-/bin/mkdir -p "$STAGE"
-/usr/bin/ditto "$APP" "$STAGE/$APP_NAME.app" || die "could not stage the app for the DMG"
-/bin/ln -s /Applications "$STAGE/Applications"
-/usr/bin/hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -format UDZO -ov \
-  "$DIST/$APP_NAME.dmg" >"$LOG_DIR/package-hdiutil.log" 2>&1 \
-  || { /usr/bin/tail -20 "$LOG_DIR/package-hdiutil.log"; die "hdiutil create failed"; }
+# CI sets MAKE_DMG (TruongTemplate's designed window); a local build gets a plain disk image.
+if [ -n "${MAKE_DMG:-}" ]; then
+  "$MAKE_DMG" "$APP" "$DIST/$APP_NAME.dmg" || die "could not make the installer window"
+else
+  STAGE="$PKG_DIR/dmg-stage"
+  /bin/mkdir -p "$STAGE"
+  /usr/bin/ditto "$APP" "$STAGE/$APP_NAME.app" || die "could not stage the app for the DMG"
+  /bin/ln -s /Applications "$STAGE/Applications"
+  /usr/bin/hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE" -format UDZO -ov \
+    "$DIST/$APP_NAME.dmg" >"$LOG_DIR/package-hdiutil.log" 2>&1 \
+    || { /usr/bin/tail -20 "$LOG_DIR/package-hdiutil.log"; die "hdiutil create failed"; }
+fi
 
 /usr/bin/ditto -c -k --keepParent "$DSYM" "$DIST/$APP_NAME.dSYM.zip" || die "dSYM zip failed"
 /bin/cp "$ROOT/scripts/install.sh" "$DIST/install.sh" || die "could not copy install.sh"
